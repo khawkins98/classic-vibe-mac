@@ -178,6 +178,9 @@ the page stays fast for visitors who just want to read source.
 
 Pick a sample from the project dropdown (default is *Wasm Hello* —
 a one-window "Hello, World!"). Read the C source in the editor.
+Press **⌘P** (**Ctrl+P** outside macOS) to find another file in the
+project. If Open Quickly shows **No matching files**, edit your query
+and press **Enter** when the file you want is highlighted.
 Hit **Build & Run**. The progress window shows you what's happening
 (Preparing → Compiling → Packaging → Mounting → Booting); once boot
 finishes, your app appears as a disk on the Mac's desktop —

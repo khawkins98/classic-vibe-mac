@@ -170,6 +170,8 @@ also accepted — it was CodeWarrior's original Open Quickly binding.
 
 - Type a few letters: `mai` for `main.c`, `gly` for `glypha3.r`
 - **↑** / **↓** navigate, **Enter** to open, **Esc** to dismiss
+- If you see **No matching files**, Enter keeps focus in the search
+  field. Edit the query to see matches again, or press Esc to dismiss.
 - Click a row to open directly
 - Scope: files in the *current* project (matching CodeWarrior's
   Open Quickly behaviour)

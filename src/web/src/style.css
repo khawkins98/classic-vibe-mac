@@ -1582,6 +1582,13 @@ body.cvm-paused .emulator-canvas {
   border: 1px solid var(--shadow);
   background: var(--paper);
 }
+.cvm-openquickly__list:empty {
+  border: 0;
+}
+.cvm-openquickly__status:not(:empty) {
+  padding: 3px 8px;
+  color: var(--ink-muted);
+}
 .cvm-openquickly__row {
   padding: 3px 8px;
   font-family: var(--font-mono);

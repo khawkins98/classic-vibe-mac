@@ -63,6 +63,7 @@ export function openOpenQuickly(): void {
         spellcheck="false"
       />
       <ul class="cvm-openquickly__list" id="cvm-openquickly-list" role="listbox" aria-label="Matching files"></ul>
+      <div class="cvm-openquickly__status" role="status"></div>
       <div class="cvm-openquickly__hint">
         <kbd>↑</kbd><kbd>↓</kbd> navigate · <kbd>↵</kbd> open · <kbd>esc</kbd> dismiss
       </div>
@@ -72,6 +73,7 @@ export function openOpenQuickly(): void {
 
   const input = overlay.querySelector<HTMLInputElement>(".cvm-openquickly__input")!;
   const list = overlay.querySelector<HTMLUListElement>(".cvm-openquickly__list")!;
+  const status = overlay.querySelector<HTMLElement>(".cvm-openquickly__status")!;
   let entries: FileEntry[] = files.map((f) => ({ filename: f, score: 0 }));
   let cursor = 0;
 
@@ -106,6 +108,8 @@ export function openOpenQuickly(): void {
     }
     cursor = 0;
     renderList();
+    const message = entries.length === 0 ? "No matching files" : "";
+    if (status.textContent !== message) status.textContent = message;
   }
 
   function close(): void {
@@ -119,8 +123,8 @@ export function openOpenQuickly(): void {
 
   function commit(): void {
     const chosen = entries[cursor];
-    close();
     if (!chosen) return;
+    close();
     // Drive the existing tab-bar click handler — re-uses the editor's
     // switchTo() without us reaching into its closure.
     const tab = document.querySelector<HTMLButtonElement>(
