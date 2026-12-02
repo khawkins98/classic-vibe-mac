@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-
 import JSZip from "jszip";
 
 const editor = "#cvm-pg-editor-mount .cm-content";
@@ -75,7 +74,6 @@ test("Download and File → Open .zip restore starter and added files in a fresh
   }
 });
 
-
 test("partial ZIP overlays retain existing files and accept relative archive paths", async ({ page }) => {
   await openHello(page, "/");
   await addFile(page, "keep.h", header);
@@ -85,12 +83,39 @@ test("partial ZIP overlays retain existing files and accept relative archive pat
   await openZip(page, buffer);
   const added = page.getByRole("tab", { name: "added.r", exact: true });
   await expect(added).toBeVisible();
-  await openZip(page, buffer);
-  await expect(page.getByRole("tab", { name: "added.r", exact: true })).toHaveCount(1);
+  zip.file("./wasm-hello/added.r", "/* updated resource */");
+  const imported = page.waitForEvent("console", message => message.text().includes("open-zip: Imported"));
+  await openZip(page, await zip.generateAsync({ type: "nodebuffer" }));
+  await imported;
   await added.click();
-  await expect(page.locator(editor)).toHaveText("/* imported resource */");
+  await expect(page.locator(editor)).toHaveText("/* updated resource */");
   await page.getByRole("tab", { name: "keep.h", exact: true }).click();
   await expect(page.locator(editor)).toContainText("int answer(void)");
+});
+
+test("the editor accepts input again only after an import replaces the active buffer", async ({ page }) => {
+  await openHello(page, "/");
+  await page.locator(editor).fill("old buffer");
+  const zip = new JSZip();
+  zip.file("wasm-hello/hello.c", main);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/*jszip*", async route => {
+    await gate;
+    await route.continue();
+  });
+  await openZip(page, await zip.generateAsync({ type: "nodebuffer" }));
+  try {
+    await expect(page.locator("dialog:modal")).toHaveText("Opening project ZIP…");
+    await page.locator(editor).focus();
+    await expect(page.locator(editor)).not.toBeFocused();
+    await page.keyboard.type("stale edit");
+  } finally {
+    release();
+  }
+  await expect(page.locator(editor)).toContainText("return answer();");
+  await page.reload();
+  await expect(page.locator(editor)).toContainText("return answer();");
 });
 
 test("a failed file write rolls back its project membership", async ({ page }) => {
@@ -109,4 +134,22 @@ test("a failed file write rolls back its project membership", async ({ page }) =
   await expect(page.getByRole("tab", { name: "hello.c", exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: "retry.h", exact: true })).toHaveCount(0);
   await addFile(page, "retry.h", header);
+});
+
+test("a failed file-list read keeps the previous project and its added tabs", async ({ page }) => {
+  await openHello(page, "/");
+  await addFile(page, "keep.h", header);
+  await page.evaluate(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function(key) {
+      if (key === "cvm:user-files:wasm-hello-multi") throw new Error("Test read failure");
+      return get.call(this, key);
+    };
+  });
+  const picker = page.locator("#cvm-files-project");
+  await picker.selectOption("wasm-hello-multi");
+  await expect(page.locator("#cvm-pg-status")).toContainText("Couldn’t load the project file list");
+  await expect(picker).toHaveValue("wasm-hello");
+  await expect(page.getByRole("tab", { name: "keep.h", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(editor)).toContainText("int answer(void)");
 });

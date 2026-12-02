@@ -1274,7 +1274,7 @@ export async function mountPlayground(
     const proj = project;
     downloadBtn.disabled = true;
     try {
-      await downloadProjectAsZip(baseUrl, proj);
+      await downloadProjectAsZip(baseUrl, proj, current.filename, view.state.doc.toString());
     } finally {
       downloadBtn.disabled = false;
     }
@@ -1905,11 +1905,13 @@ function renderShell(persistent: boolean, preservedCount: number): string {
 async function downloadProjectAsZip(
   baseUrl: string,
   project: SampleProject,
+  activeFile: string,
+  activeContent: string,
 ): Promise<void> {
   const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   for (const filename of project.files) {
-    const content = await readOrSeedFile(baseUrl, project.id, filename);
+    const content = filename === activeFile ? activeContent : await readOrSeedFile(baseUrl, project.id, filename);
     zip.file(`${project.id}/${filename}`, content);
   }
   const blob = await zip.generateAsync({ type: "blob" });
@@ -2187,6 +2189,7 @@ async function runBuildInBrowserC(
   // (cv-mac #100 Phase A — multi-file support); .h files are co-mounted
   // into MEMFS for #include resolution. Active editor buffer wins over
   // IDB for whichever file is currently open.
+  const activeDoc = view.state.doc;
   const sources: Array<{ filename: string; content: string }> = [];
   for (const f of proj.files) {
     if (!/\.(c|h)$/i.test(f)) continue;
@@ -2195,7 +2198,7 @@ async function runBuildInBrowserC(
         filename: f,
         content:
           activeFile === f
-            ? view.state.doc.toString()
+            ? activeDoc.toString()
             : await readOrSeedFile(baseUrl, proj.id, f),
       });
     } catch {

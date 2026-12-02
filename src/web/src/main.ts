@@ -539,7 +539,7 @@ async function hydrateUserProjects(): Promise<void> {
 }
 const userProjectsReady = hydrateUserProjects();
 
-let playgroundReady: ReturnType<typeof mountPlayground> | undefined;
+let playgroundReady: Promise<Awaited<ReturnType<typeof mountPlayground>> | undefined> | undefined;
 if (playgroundEl) {
   // Hot-load callback: hands the patched HFS image to the loader, which
   // tears down the worker, spawns a fresh one with the new disk in the
@@ -585,6 +585,9 @@ if (playgroundEl) {
       }
     }
     return mount;
+  }).catch(error => {
+    console.error("[cvm] could not open playground", error);
+    return undefined;
   });
 }
 
