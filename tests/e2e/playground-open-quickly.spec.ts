@@ -25,6 +25,12 @@ test("Open Quickly keeps an unmatched query editable", async ({ page }) => {
   await expect(search).toHaveValue("missing-file");
   await expect(source).toHaveAttribute("aria-selected", "true");
 
+  await status.click();
+  await page.keyboard.press("Enter");
+  await expect(search).toBeFocused();
+  await page.keyboard.type("x");
+  await expect(search).toHaveValue("missing-filex");
+
   await search.fill("bounce");
   await expect(status).toBeEmpty();
   await page.keyboard.press("ArrowDown");

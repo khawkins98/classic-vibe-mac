@@ -123,7 +123,10 @@ export function openOpenQuickly(): void {
 
   function commit(): void {
     const chosen = entries[cursor];
-    if (!chosen) return;
+    if (!chosen) {
+      input.focus();
+      return;
+    }
     close();
     // Drive the existing tab-bar click handler — re-uses the editor's
     // switchTo() without us reaching into its closure.
