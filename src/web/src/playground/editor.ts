@@ -164,14 +164,16 @@ export type HotLoadCallback = (opts: {
   volumeName: string;
 }) => Promise<void>;
 
+export interface PlaygroundHandle {
+  flushSave(): Promise<boolean>;
+  openImportedProject(id: string): Promise<boolean>;
+}
+
 export async function mountPlayground(
   rootEl: HTMLElement,
   baseUrl: string,
   hotLoad?: HotLoadCallback,
-): Promise<{
-  flushSave: () => Promise<boolean>;
-  openProject: (id: string) => Promise<void>;
-}> {
+): Promise<PlaygroundHandle> {
   const { persistent, preservedCount } = await initPersistence(baseUrl);
 
   rootEl.innerHTML = renderShell(persistent, preservedCount);
@@ -812,21 +814,22 @@ export async function mountPlayground(
       clearTimeout(saveTimer);
       saveTimer = null;
     }
-    if (isDirty(current.project, current.filename)) {
+    const key = fileKey(current.project, current.filename);
+    if (isDirty(current.project, current.filename) || pendingShareFile === key) {
       await saveFile(current.project, current.filename, view.state.doc.toString());
     }
-    return !isDirty(current.project, current.filename);
+    return !isDirty(current.project, current.filename) && (!isPersistent() || pendingShareFile !== key);
   }
 
   // Switch the editor's contents to a new file. Saves the previous file
   // first so transient edits don't get dropped. Uses a sequence token to
   // discard results from an older switch that finished after a newer one.
-  async function switchTo(projectId: string, file: string): Promise<void> {
+  async function switchTo(projectId: string, file: string, saveCurrent = true): Promise<boolean> {
     const seq = ++switchSeq;
-    await flushSave();
-    if (seq !== switchSeq) return;
+    if (saveCurrent) await flushSave();
+    if (seq !== switchSeq) return false;
     const template = findProject(projectId);
-    if (!template) return;
+    if (!template) return false;
     let nextProject: SampleProject;
     try {
       nextProject = await loadProjectFiles(template);
@@ -836,13 +839,13 @@ export async function mountPlayground(
         setStatus(statusEl, "Couldn’t load the project file list. Try opening the project again.", "err");
         updateTabBar();
       }
-      return;
+      return false;
     }
     const nextFile = nextProject.files.includes(file)
       ? file
       : nextProject.files[0]!;
     const content = await readOrSeedFile(baseUrl, projectId, nextFile);
-    if (seq !== switchSeq) return;
+    if (seq !== switchSeq) return false;
     project = nextProject;
     current.project = projectId;
     current.filename = nextFile;
@@ -866,6 +869,7 @@ export async function mountPlayground(
     // Refresh the Assembly panel (if open). On a switch we still debounce —
     // the user might be tab-cycling and we don't want to fire mid-cycle.
     scheduleAsmCompile("switch");
+    return true;
   }
 
   /** Move the editor cursor to (line, column) within `file`. Switches
@@ -1739,12 +1743,12 @@ export async function mountPlayground(
   });
   return {
     flushSave,
-    async openProject(id) {
+    async openImportedProject(id) {
       const template = findProject(id);
-      if (template) {
-        projectSelect.value = id;
-        await switchTo(id, template.files[0]!);
-      }
+      if (!template) return false;
+      projectSelect.value = id;
+      // The importer flushed and locked the editor before writing the overlay.
+      return switchTo(id, template.files[0]!, false);
     },
   };
 }

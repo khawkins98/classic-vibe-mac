@@ -47,7 +47,7 @@ import {
 console.info(
   `[cvm] build bundleVersion=${BUNDLE_VERSION} toolchainVersion=${TOOLCHAIN_VERSION} builtAt=${BUILT_AT} loaded=${new Date().toISOString()}`,
 );
-import { mountPlayground } from "./playground/editor";
+import { mountPlayground, type PlaygroundHandle } from "./playground/editor";
 import { resolveResetSource } from "./playground/persistenceCore";
 import { mountIdePanes } from "./idePanes";
 import { openProjectPicker } from "./projectPicker";
@@ -539,7 +539,7 @@ async function hydrateUserProjects(): Promise<void> {
 }
 const userProjectsReady = hydrateUserProjects();
 
-let playgroundReady: Promise<Awaited<ReturnType<typeof mountPlayground>> | undefined> | undefined;
+let playgroundReady: Promise<PlaygroundHandle | undefined> | undefined;
 if (playgroundEl) {
   // Hot-load callback: hands the patched HFS image to the loader, which
   // tears down the worker, spawns a fresh one with the new disk in the
@@ -631,7 +631,8 @@ function activeProjectId(): string {
   return getProjectDropdown()?.value ?? SAMPLE_PROJECTS[0]!.id;
 }
 
-function switchProject(projectId: string): void {
+async function switchProject(projectId: string): Promise<void> {
+  await playgroundReady;
   const sel = getProjectDropdown();
   if (!sel) return;
   if (sel.value === projectId) return;
@@ -894,18 +895,27 @@ async function handleOpenZip(): Promise<void> {
   progress.addEventListener("cancel", event => event.preventDefault());
   document.body.append(progress);
   progress.showModal();
+  let remounting = false;
   try {
     if (!await editor.flushSave()) return;
     const result = await importZipFile(file);
     console.info(`[cvm] open-zip: ${summariseImport(result, findProject)}`);
     for (const err of result.errors) console.warn(`[cvm] open-zip: ${err}`);
     if (result.ok && result.projectId) {
-      await editor.openProject(result.projectId);
+      if (!await editor.openImportedProject(result.projectId)) {
+        // The archive committed, but the editor couldn't reload its list.
+        // Remount from storage before the stale buffer can accept edits.
+        remounting = true;
+        window.location.reload();
+        return;
+      }
       recordRecentProject(result.projectId);
     }
   } finally {
-    progress.close();
-    progress.remove();
+    if (!remounting) {
+      progress.close();
+      progress.remove();
+    }
   }
 }
 

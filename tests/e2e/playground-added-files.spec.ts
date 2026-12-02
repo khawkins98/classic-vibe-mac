@@ -153,3 +153,25 @@ test("a failed file-list read keeps the previous project and its added tabs", as
   await expect(page.getByRole("tab", { name: "keep.h", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(editor)).toContainText("int answer(void)");
 });
+
+test("an import remounts from storage if the active project cannot refresh", async ({ page }) => {
+  await openHello(page, "/");
+  await page.locator(editor).fill("old buffer");
+  await page.evaluate(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function(key) {
+      if (key === "cvm:user-files:wasm-hello") throw new Error("Test refresh failure");
+      return get.call(this, key);
+    };
+  });
+  const zip = new JSZip();
+  zip.file("wasm-hello/hello.c", main);
+  await openZip(page, await zip.generateAsync({ type: "nodebuffer" }));
+  await expect(page.locator(editor)).toContainText("return answer();");
+  await page.locator(editor).press("Control+End");
+  await page.keyboard.insertText(" /* after import */");
+  await expect(page.getByRole("tab", { name: "hello.c", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator(editor)).toContainText("return answer();");
+  await expect(page.locator(editor)).toContainText("after import");
+});
