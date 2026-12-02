@@ -42,6 +42,7 @@ new dated section.
 - Wrong length bytes in 16 hand-written Pascal strings across the samples, plus an out-of-bounds write in wasm-multiwin and a disposed-port draw in wasm-dialog ([#358](https://github.com/khawkins98/classic-vibe-mac/pull/358)).
 - Double-clicking Build / Build & Run could start overlapping builds ([#358](https://github.com/khawkins98/classic-vibe-mac/pull/358)).
 - The disk patcher corrupted the root folder's dates; the resource-fork decoder misread forks with a non-standard type-list offset ([#358](https://github.com/khawkins98/classic-vibe-mac/pull/358)).
+- Added source files stay visible after edits, compile with the project, and survive ZIP export and import for bundled samples ([#377](https://github.com/khawkins98/classic-vibe-mac/issues/377)).
 
 ## 2026-06: Maintenance
 

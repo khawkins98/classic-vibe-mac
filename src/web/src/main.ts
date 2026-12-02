@@ -28,8 +28,8 @@ import {
   readOrSeedFile,
   getUserProjects,
   saveUserProjects,
-  getUserFilenames,
-  addUserFilename,
+  loadProjectFiles,
+  writeUserFile,
 } from "./playground/persistence";
 
 // Identity stamp printed on every page load. Survives in DevTools across
@@ -54,7 +54,6 @@ import { openProjectPicker } from "./projectPicker";
 import {
   importZipFile,
   pickZipFile,
-  peekZipTarget,
   summariseImport,
 } from "./zipImport";
 import { openHelp } from "./helpPalette";
@@ -540,11 +539,12 @@ async function hydrateUserProjects(): Promise<void> {
 }
 const userProjectsReady = hydrateUserProjects();
 
+let playgroundReady: ReturnType<typeof mountPlayground> | undefined;
 if (playgroundEl) {
   // Hot-load callback: hands the patched HFS image to the loader, which
   // tears down the worker, spawns a fresh one with the new disk in the
   // secondary slot, and resolves once the second boot is complete.
-  void importReady.then(async (imported) => {
+  playgroundReady = importReady.then(async (imported) => {
     if (imported) {
       // Pin the dropdown to wasm-hello so the editor mounts that
       // project — regardless of which project the dropdown last
@@ -584,6 +584,7 @@ if (playgroundEl) {
         statusEl.classList.add("cvm-pg-status--info");
       }
     }
+    return mount;
   });
 }
 
@@ -625,13 +626,6 @@ function activeProjectId(): string {
   // The first SAMPLE_PROJECTS entry is the picker default; falling back
   // to a stale id (e.g. "reader") returns a project nothing matches.
   return getProjectDropdown()?.value ?? SAMPLE_PROJECTS[0]!.id;
-}
-
-function activeFilename(): string | null {
-  const tab = document.querySelector<HTMLButtonElement>(
-    '#cvm-pg-tabbar [role="tab"][aria-selected="true"]',
-  );
-  return tab?.dataset.file ?? null;
 }
 
 function switchProject(projectId: string): void {
@@ -698,28 +692,25 @@ function switchFile(filename: string): void {
 
 function renderFileList(): void {
   if (!filesList) return;
-  const projectId = activeProjectId();
-  const project = findProject(projectId);
-  if (!project) {
-    filesList.innerHTML = "";
-    return;
-  }
-  const activeFile = activeFilename();
-  filesList.innerHTML = project.files
-    .map((f) => {
-      const active = f === activeFile ? " cvm-files__item--active" : "";
-      const icon = /\.r$/i.test(f) ? "📋" : /\.h$/i.test(f) ? "📑" : "📄";
-      return `
-        <li class="cvm-files__item${active}"
-            role="option"
-            tabindex="0"
-            data-file="${f}">
-          <span class="cvm-files__icon">${icon}</span>
-          <span class="cvm-files__label">${f}</span>
-        </li>
-      `;
-    })
-    .join("");
+  const tabs = getTabBar()?.querySelectorAll<HTMLButtonElement>('[role="tab"][data-file]');
+  const items = Array.from(tabs ?? [], (tab) => {
+    const file = tab.dataset.file!;
+    const item = document.createElement("li");
+    item.className = "cvm-files__item";
+    item.classList.toggle("cvm-files__item--active", tab.getAttribute("aria-selected") === "true");
+    item.setAttribute("role", "option");
+    item.tabIndex = 0;
+    item.dataset.file = file;
+    const icon = document.createElement("span");
+    icon.className = "cvm-files__icon";
+    icon.textContent = /\.r$/i.test(file) ? "📋" : /\.h$/i.test(file) ? "📑" : "📄";
+    const label = document.createElement("span");
+    label.className = "cvm-files__label";
+    label.textContent = file;
+    item.append(icon, label);
+    return item;
+  });
+  filesList.replaceChildren(...items);
 }
 
 function syncFilesProjectSelect(): void {
@@ -765,7 +756,10 @@ if (filesList) {
     });
     // The tab bar's contents change when the user clicks a tab —
     // editor.ts dispatches no event for this, so we observe the DOM.
-    new MutationObserver(renderFileList).observe(tabBar, {
+    new MutationObserver(() => {
+      syncFilesProjectSelect();
+      renderFileList();
+    }).observe(tabBar, {
       attributes: true,
       attributeFilter: ["aria-selected"],
       subtree: true,
@@ -825,9 +819,9 @@ async function handleDuplicateProject(): Promise<void> {
 
   // Duplicate the source's current files (including any user-added
   // files in the source project) into the new project id.
-  const srcUserFiles = await getUserFilenames(src.id);
-  const allFiles = [...src.files, ...srcUserFiles.filter((f) => !src.files.includes(f))];
-  for (const filename of allFiles) {
+  if (!(await (await playgroundReady)?.flushSave())) throw new Error("Couldn’t save the active file.");
+  const live = await loadProjectFiles(src);
+  for (const filename of live.files) {
     // Prefer the user's edited copy in IDB; fall back to the bundled
     // seed if the file hasn't been edited (only applies to shipped
     // samples, not user-projects).
@@ -839,12 +833,10 @@ async function handleDuplicateProject(): Promise<void> {
         content = "";
       }
     }
-    await persistWriteFile(id, filename, content);
-    if (!src.files.includes(filename)) {
-      // The file came from the source's user-files list — record it
-      // in the new project's user-files list so it appears in the
-      // tab bar on load.
-      await addUserFilename(id, filename);
+    if (src.files.includes(filename)) {
+      if (!(await persistWriteFile(id, filename, content))) throw new Error(`Couldn’t copy ${filename}.`);
+    } else {
+      await writeUserFile(id, filename, content, "create");
     }
   }
 
@@ -890,32 +882,27 @@ async function handleOpenZip(): Promise<void> {
     return;
   }
 
-  // Peek at the zip to identify the target project BEFORE importing.
-  // Why: the editor's switchTo() calls flushSave() which writes the
-  // editor's *current* buffer back to IDB. If we imported first and
-  // then switched, flushSave would overwrite our import with stale
-  // content. By hopping to another project FIRST, flushSave saves the
-  // current project's old content (fine — that's what's actually in
-  // the buffer), THEN we import, THEN we switch back and the editor
-  // reads our imported content from IDB cleanly.
-  const target = await peekZipTarget(file);
-  const current = activeProjectId();
-  if (target && current === target) {
-    const other = SAMPLE_PROJECTS.find((p) => p.id !== target)?.id;
-    if (other) {
-      switchProject(other);
-      // Give switchTo()'s flushSave + IDB write a moment to complete.
-      await new Promise((r) => setTimeout(r, 200));
+  const editor = await playgroundReady;
+  if (!editor) return;
+  // Keep the old buffer from accepting edits while the archive is
+  // being unpacked and until the imported file is on screen.
+  const progress = document.createElement("dialog");
+  progress.textContent = "Opening project ZIP…";
+  progress.addEventListener("cancel", event => event.preventDefault());
+  document.body.append(progress);
+  progress.showModal();
+  try {
+    if (!await editor.flushSave()) return;
+    const result = await importZipFile(file);
+    console.info(`[cvm] open-zip: ${summariseImport(result, findProject)}`);
+    for (const err of result.errors) console.warn(`[cvm] open-zip: ${err}`);
+    if (result.ok && result.projectId) {
+      await editor.openProject(result.projectId);
+      recordRecentProject(result.projectId);
     }
-  }
-
-  const result = await importZipFile(file);
-  const lookup = (id: string) => findProject(id);
-  console.info(`[cvm] open-zip: ${summariseImport(result, lookup)}`);
-  for (const err of result.errors) console.warn(`[cvm] open-zip: ${err}`);
-
-  if (result.ok && result.projectId) {
-    switchProject(result.projectId);
+  } finally {
+    progress.close();
+    progress.remove();
   }
 }
 
@@ -958,7 +945,9 @@ mountMenubar({
     onOpenZip: () => { void handleOpenZip(); },
   }),
   openZipPicker: () => { void handleOpenZip(); },
-  duplicateCurrentAsNewProject: () => { void handleDuplicateProject(); },
+  duplicateCurrentAsNewProject: () => {
+    void handleDuplicateProject().catch(error => window.alert(`Couldn’t duplicate project: ${error.message}`));
+  },
   openOpenQuickly,
   downloadCurrentZip: () => {
     // The Playground toolbar exposes the canonical download trigger;

@@ -75,7 +75,9 @@ IDE delivers into. Four docked panes:
   highlighting, a project tab bar, and per-project file persistence
   in IndexedDB. ⌘-click any Toolbox identifier to pin its
   Inside-Macintosh-style reference card. Edit and your changes
-  survive reloads.
+  survive reloads. Use the tab bar’s **+** to add source files. Build
+  includes added C files and headers, and **Download** saves them
+  alongside the starter files in the project ZIP.
 - **The Macintosh** (top-right) — empty until you click Build & Run.
   Shows a "Welcome to Macintosh — Pick a project and Build & Run"
   placeholder on first paint. When you build, the page compiles your
