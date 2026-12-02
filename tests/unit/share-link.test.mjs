@@ -95,3 +95,26 @@ test("uncompressed (legacy-browser) payload still decodes", async () => {
   const parsed = await parseShareUrl(`?p=snake&c=${legacy}`);
   assert.equal(parsed.content, text);
 });
+
+test("an explicitly empty file survives sharing, including legacy empty payloads", async () => {
+  const { url } = await buildShareUrl("p", "f.c", "", BASE);
+  assert.equal((await parseShareUrl(searchOf(url))).content, "");
+  assert.equal((await parseShareUrl("?p=p&f=f.c&c=")).content, "");
+});
+
+test("sharing preserves a leading Unicode byte-order mark", async () => {
+  const content = "\uFEFFint x;";
+  const { url } = await buildShareUrl("p", "f.c", content, BASE);
+  assert.equal((await parseShareUrl(searchOf(url))).content, content);
+});
+
+test("damaged gzip and invalid UTF-8 leave existing file content alone", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  for (const bytes of [[0x1f, 0x8b, 0x08], [0xff]]) {
+    const encoded = Buffer.from(bytes).toString("base64url");
+    assert.deepEqual(await parseShareUrl(`?p=p&f=f.c&c=${encoded}`), {
+      projectId: "p",
+      filename: "f.c",
+    });
+  }
+});

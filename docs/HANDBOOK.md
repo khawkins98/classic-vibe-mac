@@ -336,6 +336,8 @@ is the cheapest path to ground truth. Full recipe in
 | Built `.bin` (between Build & Runs) | ✅ in-memory only | freshly built each click; the Mac sees the latest |
 | Console log | ❌ | wiped between sessions; `cvm_log_reset()` for in-session clear |
 
+**Share** copies a link to the current file. When the file fits in the URL, opening the link loads its contents, including an empty file. After the browser saves that copy, refreshing the page keeps your subsequent saved edits. Reopening the original link imports its contents again.
+
 **Reset button** discards a single project's IDB edits + re-seeds
 from bundle. **localStorage.clear()** in the browser console nukes
 everything and gets you the first-visit experience again.
