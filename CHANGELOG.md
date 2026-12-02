@@ -34,7 +34,7 @@ new dated section.
 
 ### Fixed
 
-- Open Quickly shows “No matching files” and keeps the search field focused when Enter has no match to open ([#379](https://github.com/khawkins98/classic-vibe-mac/issues/379), [#380](https://github.com/khawkins98/classic-vibe-mac/pull/380)).
+- Open Quickly shows “No matching files” and keeps the search field focused when Enter has no match to open ([#379](https://github.com/khawkins98/classic-vibe-mac/issues/379), [#380](https://github.com/khawkins98/classic-vibe-mac/pull/380), [#382](https://github.com/khawkins98/classic-vibe-mac/pull/382)).
 - Shared files retain subsequent saved edits on reload. Empty files round-trip, and invalid link contents leave the stored copy intact ([#381](https://github.com/khawkins98/classic-vibe-mac/pull/381)).
 - A failed browser-storage read no longer lets the bundled copy overwrite your saved file, at startup or on open ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
 - Reset can no longer be undone by an autosave that was already pending ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
