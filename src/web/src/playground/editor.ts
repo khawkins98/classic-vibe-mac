@@ -86,8 +86,9 @@ import {
   resetProjectToBundled,
   onStorageReadError,
   isUnreadable,
-  getUserFilenames,
-  addUserFilename,
+  loadProjectFiles,
+  isUserFilename,
+  writeUserFile,
 } from "./persistence";
 import { resolveResetSource } from "./persistenceCore";
 import { consumeFetchMs } from "./fetchStats";
@@ -145,8 +146,7 @@ const SAVE_DEBOUNCE_MS = 1000;
 
 /**
  * Build the playground DOM inside `rootEl`. Idempotent on a single mount —
- * call once. Returns a small handle exposing show/hide so the settings
- * checkbox can collapse the section.
+ * call once. Returns a handle for flushing edits and opening an imported project.
  *
  * Layout: a single `<section class="window">` containing
  *   1. toolbar (project dropdown + build/download buttons)
@@ -164,11 +164,16 @@ export type HotLoadCallback = (opts: {
   volumeName: string;
 }) => Promise<void>;
 
+export interface PlaygroundHandle {
+  flushSave(): Promise<boolean>;
+  openImportedProject(id: string): Promise<boolean>;
+}
+
 export async function mountPlayground(
   rootEl: HTMLElement,
   baseUrl: string,
   hotLoad?: HotLoadCallback,
-): Promise<void> {
+): Promise<PlaygroundHandle> {
   const { persistent, preservedCount } = await initPersistence(baseUrl);
 
   rootEl.innerHTML = renderShell(persistent, preservedCount);
@@ -262,19 +267,13 @@ export async function mountPlayground(
     (savedProject ? findProject(savedProject) : undefined) ??
     SAMPLE_PROJECTS[0]!;
 
-  // Live project: SAMPLE_PROJECTS entry with user-added filenames
-  // appended. `project.files` is mutated in place by newFile() (and
-  // by the project-switch handler when re-loading from a different
-  // sample). The build pipeline gathers sources from `project.files`
-  // + `readOrSeedFile` for content, so a freshly-added file flows
-  // through Build & Run without extra plumbing — the file just has
-  // to be in `project.files` and have content under
-  // `<projectId>/<filename>` in IDB.
-  const userFiles = await getUserFilenames(projectTemplate.id);
-  const project: SampleProject = {
-    ...projectTemplate,
-    files: [...projectTemplate.files, ...userFiles],
-  };
+  let project: SampleProject;
+  try {
+    project = await loadProjectFiles(projectTemplate);
+  } catch (error) {
+    setStatus(statusEl, "Couldn’t load the project file list. Reload to try again.", "err");
+    throw error;
+  }
   // Share-URL filename trumps the saved last-open file iff it actually
   // exists in the resolved project — otherwise we'd land the user on
   // a "file not found" empty buffer for typo'd share links.
@@ -726,21 +725,19 @@ export async function mountPlayground(
     // Gather project sibling files so quoted `#include "x.h"` in the
     // active buffer resolves. We read from IDB (or seed) — only the
     // active file uses the live editor buffer.
-    const proj = findProject(current.project);
+    const proj = project;
     const siblings: Array<{ name: string; content: string }> = [];
-    if (proj) {
-      for (const f of proj.files) {
-        if (f === fname) continue;
-        if (!isCSource(f)) continue;
-        try {
-          siblings.push({
-            name: f,
-            content: await readOrSeedFile(baseUrl, proj.id, f),
-          });
-        } catch {
-          // Skip unreadable siblings — cc1 will surface a clear "No such
-          // file" if the omission breaks the compile.
-        }
+    for (const f of proj.files) {
+      if (f === fname) continue;
+      if (!isCSource(f)) continue;
+      try {
+        siblings.push({
+          name: f,
+          content: await readOrSeedFile(baseUrl, proj.id, f),
+        });
+      } catch {
+        // Skip unreadable siblings — cc1 will surface a clear "No such
+        // file" if the omission breaks the compile.
       }
     }
     if (seq !== asmSeq) return; // tab switch / edit raced the await
@@ -812,39 +809,44 @@ export async function mountPlayground(
   });
 
   /** Flush a pending debounced save synchronously. */
-  async function flushSave(): Promise<void> {
+  async function flushSave(): Promise<boolean> {
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
     }
-    await saveFile(current.project, current.filename, view.state.doc.toString());
+    const key = fileKey(current.project, current.filename);
+    if (isDirty(current.project, current.filename) || pendingShareFile === key) {
+      await saveFile(current.project, current.filename, view.state.doc.toString());
+    }
+    return !isDirty(current.project, current.filename) && (!isPersistent() || pendingShareFile !== key);
   }
 
   // Switch the editor's contents to a new file. Saves the previous file
   // first so transient edits don't get dropped. Uses a sequence token to
   // discard results from an older switch that finished after a newer one.
-  async function switchTo(projectId: string, file: string): Promise<void> {
+  async function switchTo(projectId: string, file: string, saveCurrent = true): Promise<boolean> {
     const seq = ++switchSeq;
-    await flushSave();
-    if (seq !== switchSeq) return;
+    if (saveCurrent) await flushSave();
+    if (seq !== switchSeq) return false;
     const template = findProject(projectId);
-    if (!template) return;
-    // Live project for the target: template + any user-added filenames.
-    // Object.assign mutates the closure-captured `project` so other code
-    // sites that read project.files / project.id stay in sync with the
-    // currently-active project (newFile() pushes into project.files,
-    // build pipeline reads proj.files for source-gathering, etc.).
-    const nextUser = await getUserFilenames(projectId);
-    const nextProject: SampleProject = {
-      ...template,
-      files: [...template.files, ...nextUser],
-    };
-    Object.assign(project, nextProject);
+    if (!template) return false;
+    let nextProject: SampleProject;
+    try {
+      nextProject = await loadProjectFiles(template);
+    } catch {
+      if (seq === switchSeq) {
+        projectSelect.value = project.id;
+        setStatus(statusEl, "Couldn’t load the project file list. Try opening the project again.", "err");
+        updateTabBar();
+      }
+      return false;
+    }
     const nextFile = nextProject.files.includes(file)
       ? file
       : nextProject.files[0]!;
     const content = await readOrSeedFile(baseUrl, projectId, nextFile);
-    if (seq !== switchSeq) return;
+    if (seq !== switchSeq) return false;
+    project = nextProject;
     current.project = projectId;
     current.filename = nextFile;
     updateResetButton();
@@ -867,6 +869,7 @@ export async function mountPlayground(
     // Refresh the Assembly panel (if open). On a switch we still debounce —
     // the user might be tab-cycling and we don't want to fire mid-cycle.
     scheduleAsmCompile("switch");
+    return true;
   }
 
   /** Move the editor cursor to (line, column) within `file`. Switches
@@ -879,8 +882,7 @@ export async function mountPlayground(
   ): Promise<void> {
     // Switch tabs first if needed; the dispatch below races otherwise.
     if (file !== current.filename) {
-      const proj = findProject(current.project);
-      if (!proj || !proj.files.includes(file)) return;
+      if (!project.files.includes(file)) return;
       await switchTo(current.project, file);
     }
     const doc = view.state.doc;
@@ -1005,9 +1007,7 @@ export async function mountPlayground(
     });
     // "+" button at the end of the tab bar — adds a new file to the
     // current project. Stored in IDB only (not in the seeded bundle),
-    // tracked under getUserFilenames(projectId), gets included in
-    // Build & Run automatically because the build pipeline reads from
-    // `project.files` which we extend on add.
+    // included in the live file list after the switch.
     const newBtn = document.createElement("button");
     newBtn.type = "button";
     newBtn.className = "cvm-pg-tab cvm-pg-tab--new";
@@ -1236,7 +1236,7 @@ export async function mountPlayground(
     if (raw === null) return;                          // user cancelled
     const name = raw.trim();
     if (!name) return;
-    if (!/^[A-Za-z0-9_.-]+\.(c|h|r)$/i.test(name)) {
+    if (!isUserFilename(name)) {
       window.alert(
         "Filename must end in .c, .h, or .r and contain only " +
           "letters/digits/underscores/hyphens/dots.",
@@ -1247,16 +1247,17 @@ export async function mountPlayground(
       window.alert(`A file named ${name} already exists in this project.`);
       return;
     }
-    await addUserFilename(project.id, name);
-    await writeFile(project.id, name, "");
-    project.files.push(name);
-    await switchTo(project.id, name);
+    const target = project;
+    try {
+      await writeUserFile(target.id, name, "", "create");
+      if (project === target) await switchTo(target.id, name);
+    } catch (error) {
+      setStatus(statusEl, `Couldn’t add ${name}: ${(error as Error).message}`, "err");
+    }
   }
 
   function updateTabBar(): void {
-    const proj = findProject(current.project);
-    if (!proj) return;
-    renderTabBar(proj, current.filename);
+    renderTabBar(project, current.filename);
   }
 
   // Save on tab close so unflushed edits don't go missing.
@@ -1274,12 +1275,10 @@ export async function mountPlayground(
 
   downloadBtn.addEventListener("click", async () => {
     await flushSave();
-    const projectId = current.project;
-    const proj = findProject(projectId);
-    if (!proj) return;
+    const proj = project;
     downloadBtn.disabled = true;
     try {
-      await downloadProjectAsZip(baseUrl, proj);
+      await downloadProjectAsZip(baseUrl, proj, current.filename, view.state.doc.toString());
     } finally {
       downloadBtn.disabled = false;
     }
@@ -1486,9 +1485,7 @@ export async function mountPlayground(
 
   async function runBuildOnly(): Promise<void> {
     await flushSave();
-    const projectId = current.project;
-    const proj = findProject(projectId);
-    if (!proj) return;
+    const proj = project;
 
     setStatus(statusEl, "Compiling…", "info");
     dispatchBuildPhase({
@@ -1557,11 +1554,7 @@ export async function mountPlayground(
       setStatus(statusEl, `Build & Run error: ${(e as Error).message}`, "err");
       return;
     }
-    const proj = findProject(current.project);
-    if (!proj) {
-      releaseBuildLock();
-      return;
-    }
+    const proj = project;
     const tStart = performance.now();
     setStatus(statusEl, "Compiling…", "info");
     dispatchBuildPhase({
@@ -1748,6 +1741,16 @@ export async function mountPlayground(
   whatBtn.addEventListener("click", () => {
     if (lastBuildCtx) showBuildExplainer(lastBuildCtx, whatBtn);
   });
+  return {
+    flushSave,
+    async openImportedProject(id) {
+      const template = findProject(id);
+      if (!template) return false;
+      projectSelect.value = id;
+      // The importer flushed and locked the editor before writing the overlay.
+      return switchTo(id, template.files[0]!, false);
+    },
+  };
 }
 
 /**
@@ -1906,11 +1909,13 @@ function renderShell(persistent: boolean, preservedCount: number): string {
 async function downloadProjectAsZip(
   baseUrl: string,
   project: SampleProject,
+  activeFile: string,
+  activeContent: string,
 ): Promise<void> {
   const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   for (const filename of project.files) {
-    const content = await readOrSeedFile(baseUrl, project.id, filename);
+    const content = filename === activeFile ? activeContent : await readOrSeedFile(baseUrl, project.id, filename);
     zip.file(`${project.id}/${filename}`, content);
   }
   const blob = await zip.generateAsync({ type: "blob" });
@@ -2188,6 +2193,7 @@ async function runBuildInBrowserC(
   // (cv-mac #100 Phase A — multi-file support); .h files are co-mounted
   // into MEMFS for #include resolution. Active editor buffer wins over
   // IDB for whichever file is currently open.
+  const activeDoc = view.state.doc;
   const sources: Array<{ filename: string; content: string }> = [];
   for (const f of proj.files) {
     if (!/\.(c|h)$/i.test(f)) continue;
@@ -2196,7 +2202,7 @@ async function runBuildInBrowserC(
         filename: f,
         content:
           activeFile === f
-            ? view.state.doc.toString()
+            ? activeDoc.toString()
             : await readOrSeedFile(baseUrl, proj.id, f),
       });
     } catch {

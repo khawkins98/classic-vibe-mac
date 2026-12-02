@@ -14,7 +14,7 @@ import type { SampleProject } from "./types";
 
 /** Minimal slice of IDBDatabase that `runInTransaction` needs. */
 export interface TxDatabase {
-  transaction(storeName: string, mode: IDBTransactionMode): IDBTransaction;
+  transaction(storeName: string | string[], mode: IDBTransactionMode): IDBTransaction;
 }
 
 /**
@@ -36,6 +36,7 @@ export function runInTransaction<T>(
   storeName: string,
   mode: IDBTransactionMode,
   fn: (s: IDBObjectStore) => Promise<T> | T,
+  additionalStores: string[] = [],
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let settled = false;
@@ -46,7 +47,7 @@ export function runInTransaction<T>(
     };
     let tx: IDBTransaction;
     try {
-      tx = db.transaction(storeName, mode);
+      tx = db.transaction(additionalStores.length ? [storeName, ...additionalStores] : storeName, mode);
     } catch (err) {
       fail(err);
       return;

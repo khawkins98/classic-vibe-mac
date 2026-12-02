@@ -7,10 +7,7 @@
  *
  *   - Walk every entry in the zip.
  *   - Detect the `<projectId>/<filename>` prefix.
- *   - Validate that <projectId> matches a known SAMPLE_PROJECT (and that
- *     <filename> is one of that project's expected files).
- *   - Write each file's contents into IDB via persistence.ts's writeFile()
- *     so the playground picks them up on its next read.
+ *   - Restore starter files or register valid New file names in bundled projects.
  *
  * After import, the caller (main.ts) switches to the imported project so
  * the new content is visible. We deliberately do not REPLACE files that
@@ -31,7 +28,7 @@ async function loadJSZip(): Promise<typeof JSZip> {
   return (await import("jszip")).default;
 }
 import { SAMPLE_PROJECTS, type SampleProject } from "./playground/types";
-import { writeFile } from "./playground/persistence";
+import { isUserFilename, writeFile, writeUserFile } from "./playground/persistence";
 
 export interface ImportResult {
   ok: boolean;
@@ -56,28 +53,6 @@ export async function chooseAndImportZip(): Promise<ImportResult> {
   return importZipFile(file);
 }
 
-/** Peek at a zip's headers to identify the target project, without
- *  importing yet. Used so the caller can do project-switch orchestration
- *  *before* the actual import — important because the editor's
- *  flushSave on a switch would otherwise overwrite the imported content
- *  with the current editor buffer's content. */
-export async function peekZipTarget(file: Blob): Promise<string | null> {
-  try {
-    const zip = await (await loadJSZip()).loadAsync(file);
-    for (const [path, entry] of Object.entries(zip.files)) {
-      if (entry.dir) continue;
-      const slash = path.indexOf("/");
-      if (slash <= 0) continue;
-      const projectId = path.slice(0, slash);
-      if (SAMPLE_PROJECTS.find((p) => p.id === projectId)) return projectId;
-    }
-  } catch {
-    /* unreadable zip — caller's importZipFile() will surface the error */
-  }
-  return null;
-}
-
-/** Expose the file picker so the caller can orchestrate hop-before-import. */
 export { pickZipFile };
 
 /** Parse a File/Blob as a .zip and write its files into IDB. */
@@ -102,6 +77,10 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
   const byProject = new Map<string, Array<{ filename: string; entry: JSZip.JSZipObject }>>();
   for (const [path, entry] of Object.entries(zip.files)) {
     if (entry.dir) continue;
+    if (entry.unsafeOriginalName && entry.unsafeOriginalName.split("/").includes("..")) {
+      result.filesSkipped.push(entry.unsafeOriginalName);
+      continue;
+    }
     const slash = path.indexOf("/");
     if (slash <= 0) {
       result.filesSkipped.push(path);
@@ -141,7 +120,8 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
       continue;
     }
     for (const { filename, entry } of files) {
-      if (!project.files.includes(filename)) {
+      const starter = project.files.includes(filename);
+      if (!starter && !isUserFilename(filename)) {
         result.errors.push(
           `Skipped ${projectId}/${filename} — not a recognised file in project "${project.label}".`,
         );
@@ -150,9 +130,12 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
       }
       try {
         const content = await entry.async("string");
-        if (!(await writeFile(project.id, filename, content))) {
+        if (!starter) {
+          await writeUserFile(project.id, filename, content, "overwrite");
+        } else if (!(await writeFile(project.id, filename, content))) {
           throw new Error("couldn't save to browser storage");
         }
+        result.projectId = project.id;
         result.filesImported.push(`${project.id}/${filename}`);
       } catch (e) {
         result.errors.push(
@@ -160,11 +143,6 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
         );
         result.filesSkipped.push(`${project.id}/${filename}`);
       }
-    }
-    // Remember the most recently imported project — the caller will
-    // switch to it after we return.
-    if (project.files.some((f) => result.filesImported.includes(`${project.id}/${f}`))) {
-      result.projectId = project.id;
     }
   }
 

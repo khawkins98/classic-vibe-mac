@@ -325,30 +325,47 @@ export async function writeUiState(key: string, value: unknown): Promise<void> {
 
 const USER_FILES_PREFIX = "cvm:user-files:";
 
-export async function getUserFilenames(projectId: string): Promise<string[]> {
-  const list = await readUiState<string[]>(USER_FILES_PREFIX + projectId);
-  return Array.isArray(list) ? [...list] : [];
+export function isUserFilename(name: string): boolean {
+  return /^[A-Za-z0-9_.-]+\.(c|h|r)$/i.test(name);
 }
 
-export async function addUserFilename(
-  projectId: string,
-  filename: string,
-): Promise<void> {
-  const list = await getUserFilenames(projectId);
-  if (list.includes(filename)) return;
-  list.push(filename);
-  await writeUiState(USER_FILES_PREFIX + projectId, list);
+export async function loadProjectFiles(template: SampleProject): Promise<SampleProject> {
+  const key = USER_FILES_PREFIX + template.id;
+  const db = await openDb();
+  const added = (db
+    ? await runInTransaction(db, STORE_UI, "readonly", ui => reqToPromise<string[] | undefined>(ui.get(key)))
+    : memUi.get(key) as string[] | undefined) ?? [];
+  return { ...template, files: [...new Set([...template.files, ...added])] };
 }
 
-export async function removeUserFilename(
+/** Commit file membership and content together. Creation rejects a collision
+ *  (including one in another tab), while ZIP import explicitly overwrites. */
+export async function writeUserFile(
   projectId: string,
   filename: string,
+  content: string,
+  mode: "create" | "overwrite",
 ): Promise<void> {
-  const list = await getUserFilenames(projectId);
-  const idx = list.indexOf(filename);
-  if (idx < 0) return;
-  list.splice(idx, 1);
-  await writeUiState(USER_FILES_PREFIX + projectId, list);
+  const key = fileKey(projectId, filename);
+  const listKey = USER_FILES_PREFIX + projectId;
+  if (isUnreadable(projectId, filename)) throw new Error(`Couldn't save ${filename} to browser storage`);
+  const db = await openDb();
+  if (!db) {
+    const list = (memUi.get(listKey) ?? []) as string[];
+    if (mode === "create" && list.includes(filename)) throw new Error(`${filename} already exists`);
+    memUi.set(listKey, [...new Set([...list, filename])]);
+    memFiles.set(key, content);
+    return;
+  }
+  await runInTransaction(db, STORE_UI, "readwrite", async (ui) => {
+    const list = (await reqToPromise<string[] | undefined>(ui.get(listKey))) ?? [];
+    const files = ui.transaction.objectStore(STORE_FILES);
+    if (!list.includes(filename)) ui.put([...list, filename], listKey);
+    else if (mode === "create") throw new Error(`${filename} already exists`);
+    if (mode === "create") files.add({ content }, key);
+    else files.put({ content }, key);
+  }, [STORE_FILES]);
+  memFiles.set(key, content);
 }
 
 // ── User-created projects ──────────────────────────────────────────

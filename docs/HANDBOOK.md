@@ -191,7 +191,7 @@ Three buttons in the playground toolbar:
   the result onto a fresh secondary disk, and boots the Mac.
   ~1 s warm, ~15 s on cold-cache first run.
 - **Download** — packages the current project's source files as a
-  `.zip` for off-line keeping.
+  `.zip` for off-line keeping, including files added with **+**.
 - **Reset** — discards your IDB edits and re-seeds the project from
   the bundled defaults. One-click "pull latest from the server."
   For a project you made with File → Duplicate as new project…, the
@@ -357,14 +357,16 @@ Two paths, depending on what you're starting from:
 3. The dropdown now lists your new project. The editor switches
    to it. Edit, Build & Run, iterate. Your edits don't touch the
    original sample.
-4. `+` in the tab bar adds files as you go.
+4. **+** in the tab bar adds files as you go. Build and Build & Run
+   compile added `.c` files and resolve includes from added headers.
 
 ### From a zip you already have
 
-1. **File → Open .zip…** — pick a `.zip` containing `.c` / `.h` /
-   `.r` files. Today this lands them into the *active* project's
-   files; a "create new project from zip" variant is on the roadmap
-   ([#308](https://github.com/khawkins98/classic-vibe-mac/issues/308)).
+Use **File → Open .zip…** to reopen a bundled sample’s downloaded ZIP,
+including in a fresh browser session. Keep the sample ID as the archive’s
+top-level folder (for example, `wasm-hello/helpers.h`). Import restores
+the files present in that folder, adds new `.c`, `.h`, and `.r` files to
+the tab bar, and keeps existing files omitted from the ZIP.
 
 ### Going further (forking the repo)
 
@@ -385,7 +387,7 @@ hand-rolled-sample recipe.
 | Apple | (recent projects) | — | switch directly to a recent project |
 | File | Open Project… | ⌘O | richer-than-the-dropdown picker |
 | File | **Open Quickly…** | **⌘P** | fuzzy filename palette |
-| File | Open .zip… | — | import a .zip into the active project |
+| File | Open .zip… | — | restore files to the bundled sample named in the ZIP |
 | File | Duplicate as new project… | — | fork the current project |
 | File | Download .zip | ⌘S | save the current project as a .zip |
 | Edit | Undo / Cut / Copy / Paste | — | greyed in the menubar; use CodeMirror's own ⌘Z/X/C/V inside the editor |
