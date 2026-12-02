@@ -50,7 +50,7 @@ export async function parseShareUrl(
   if (!projectId) return null;
   const filename = params.get(URL_PARAM_FILENAME) ?? undefined;
   const encoded = params.get(URL_PARAM_CONTENT);
-  if (!encoded) return { projectId, filename };
+  if (encoded === null) return { projectId, filename };
   try {
     const content = await decodeContent(encoded);
     return { projectId, filename, content };
@@ -81,7 +81,7 @@ export async function buildShareUrl(
   params.set(URL_PARAM_PROJECT, projectId);
   if (filename) params.set(URL_PARAM_FILENAME, filename);
   const withoutContent = `${base}?${params.toString()}`;
-  if (!content) return { url: withoutContent, truncated: false };
+  if (content === undefined) return { url: withoutContent, truncated: false };
   const encoded = await encodeContent(content);
   params.set(URL_PARAM_CONTENT, encoded);
   const full = `${base}?${params.toString()}`;
@@ -102,37 +102,22 @@ async function encodeContent(content: string): Promise<string> {
 async function decodeContent(encoded: string): Promise<string> {
   const gz = base64UrlDecode(encoded);
   const bytes = await maybeGunzip(gz);
-  return new TextDecoder().decode(bytes);
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
 async function maybeGzip(bytes: Uint8Array): Promise<Uint8Array> {
-  // CompressionStream isn't typed in lib.dom.d.ts in all toolchains.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const Cs: any = (globalThis as any).CompressionStream;
-  if (typeof Cs !== "function") return bytes; // older browser — uncompressed fallback
-  const cs = new Cs("gzip");
+  if (typeof CompressionStream === "undefined") return bytes;
   const blob = new Blob([bytes as BlobPart]);
-  const compressed = await new Response(blob.stream().pipeThrough(cs)).arrayBuffer();
-  return new Uint8Array(compressed);
+  const compressed = blob.stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(compressed).arrayBuffer());
 }
 
 async function maybeGunzip(bytes: Uint8Array): Promise<Uint8Array> {
-  // Same caveat: try the API, fall back to passing through (the encoder
-  // would also have skipped gzip in that case).
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const Ds: any = (globalThis as any).DecompressionStream;
-  if (typeof Ds !== "function") return bytes;
-  const ds = new Ds("gzip");
+  // Legacy links contain raw UTF-8, which cannot start with the gzip signature.
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
   const blob = new Blob([bytes as BlobPart]);
-  try {
-    const out = await new Response(blob.stream().pipeThrough(ds)).arrayBuffer();
-    return new Uint8Array(out);
-  } catch {
-    // If decompression fails the payload was likely encoded by an
-    // older browser without CompressionStream — return as-is and let
-    // the TextDecoder layer figure it out.
-    return bytes;
-  }
+  const decompressed = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(decompressed).arrayBuffer());
 }
 
 function base64UrlEncode(bytes: Uint8Array): string {

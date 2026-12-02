@@ -193,6 +193,8 @@ catches anything your app emits via
 [`cvm_log()`](./src/app/wasm-debug-console/cvm_log.h) (the Mac-side
 debug-log API) — useful for verifying your changes actually ran.
 
+Use **Share** to copy a sample file with your edits. Once the recipient's browser saves the file, they can edit it and reload to return to their own saved version.
+
 Something not working? See
 [`docs/TROUBLESHOOTING.md`](./docs/TROUBLESHOOTING.md)
 for the symptom → cause → fix table.

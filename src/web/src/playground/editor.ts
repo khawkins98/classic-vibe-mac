@@ -280,7 +280,9 @@ export async function mountPlayground(
   // a "file not found" empty buffer for typo'd share links.
   const savedFile = (await readUiState<string>(UI_FILE)) ?? project.files[0]!;
   const candidateFile =
-    (shareTarget?.filename && project.files.includes(shareTarget.filename)
+    (shareTarget?.projectId === project.id &&
+    shareTarget.filename &&
+    project.files.includes(shareTarget.filename)
       ? shareTarget.filename
       : undefined) ?? savedFile;
   const filename = project.files.includes(candidateFile)
@@ -341,6 +343,10 @@ export async function mountPlayground(
   // write the pre-reset buffer over the restored copy.
   const resetBlockedKeys = new Set<string>();
 
+  // Retain the original link until this file has a durable copy, including
+  // when a later autosave retries a failed import write.
+  let pendingShareFile: string | undefined;
+
   // Central save point — wraps writeFile() with version-aware dirty clearing.
   async function saveFile(
     projectId: string,
@@ -357,6 +363,12 @@ export async function mountPlayground(
         if ((dirtyVersions.get(key) ?? 0) === versionAtSave) {
           dirtyVersions.delete(key);
         }
+        if (key === pendingShareFile && isPersistent()) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("c");
+          window.history.replaceState(window.history.state, "", url);
+          pendingShareFile = undefined;
+        }
       } else if (!isUnreadable(projectId, file)) {
         // Unreadable files already got their "won't be saved this
         // session" message from onStorageReadError; a failed put is new.
@@ -368,7 +380,7 @@ export async function mountPlayground(
         );
       }
     } catch {
-      // IDB write failed; keep dirty so the user knows the save didn't land.
+      // Keep dirty state on failure so a subsequent save can retry.
     }
     updateTabBar();
   }
@@ -379,6 +391,15 @@ export async function mountPlayground(
   // Monotone counter for switchTo() race prevention: if a newer call starts
   // while an older one is awaiting, the older one exits early.
   let switchSeq = 0;
+
+  // Track the (project, filename) the editor currently shows so save
+  // closures don't capture a stale pair after a switch. Declared up here
+  // so the updateListener (which fires on the very first render) can
+  // safely reference it without hitting a TDZ.
+  const current: { project: string; filename: string } = {
+    project: project.id,
+    filename,
+  };
 
   // Mount CodeMirror.
   let initialContent = await readOrSeedFile(baseUrl, project.id, filename);
@@ -394,18 +415,10 @@ export async function mountPlayground(
     shareTarget.filename === filename
   ) {
     initialContent = shareTarget.content;
-    void saveFile(project.id, filename, initialContent);
+    pendingShareFile = fileKey(project.id, filename);
+    await saveFile(project.id, filename, initialContent);
   }
   const langCompartment = new Compartment();
-
-  // Track the (project, filename) the editor currently shows so save
-  // closures don't capture a stale pair after a switch. Declared up here
-  // so the updateListener (which fires on the very first render) can
-  // safely reference it without hitting a TDZ.
-  const current: { project: string; filename: string } = {
-    project: project.id,
-    filename,
-  };
 
   // Debounced save — fires content into IDB 1s after the user stops typing.
   // Forward-declare the timers and use a getter for `view` since it doesn't
@@ -1279,11 +1292,12 @@ export async function mountPlayground(
   // edits (they should download the .zip and share that instead).
   if (shareBtn) {
     shareBtn.addEventListener("click", async () => {
-      await flushSave();
       shareBtn.disabled = true;
       try {
         const content = view.state.doc.toString();
-        const built = await buildShareUrl(current.project, current.filename, content);
+        const { project: projectId, filename } = current;
+        await flushSave();
+        const built = await buildShareUrl(projectId, filename, content);
         try {
           await navigator.clipboard.writeText(built.url);
           setStatus(
@@ -1297,7 +1311,12 @@ export async function mountPlayground(
           // Clipboard denied (insecure context, permissions) — fall
           // back to a prompt() so the user can copy manually. Not as
           // smooth but never silently fails.
-          window.prompt("Copy this URL:", built.url);
+          window.prompt(
+            built.truncated
+              ? "This file is too large to include your edits. Copy the project link:"
+              : "Copy this URL:",
+            built.url,
+          );
         }
       } finally {
         shareBtn.disabled = false;
