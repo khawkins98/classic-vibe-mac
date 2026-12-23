@@ -31,7 +31,7 @@ System 7.5.5.
   |        |                                                     |
   |        v                                                     |
   |  Basilisk II (wasm) booted from system755-vibe.dsk,          |
-  |  floppy mounted, app auto-launched                           |
+  |  floppy mounted; open it and double-click the app            |
   +--------------------------------------------------------------+
 ```
 
@@ -61,9 +61,6 @@ to slowest:
 
 ## First-time setup
 
-The [README's "Try it" section](../README.md#try-it) is the
-authoritative version of this. Quick pass:
-
 ```sh
 brew install hfsutils                    # macOS; on Debian: apt-get install hfsutils
 git clone https://github.com/<your-fork>/classic-vibe-mac.git
@@ -89,9 +86,17 @@ pre-install. The script downloads the System 7.5.5 image once into
 `system755-vibe.dsk` plus the `system755-vibe.dsk.json` manifest and
 the `system755-vibe-chunks/` directory the wasm disk reader consumes.
 Re-running it takes a couple of seconds. Alternatively, download the
-`Build` workflow's `classic-vibe-mac-<sha>` artifact from any green
-CI run and copy its `dist/system755-vibe*` files into
-`src/web/public/`.
+boot disk from the latest green CI run on `main`, which needs no
+`hfsutils`:
+
+```sh
+run="$(gh run list --branch main --workflow Build --status success \
+  --limit 1 --json databaseId -q '.[0].databaseId')"
+gh run download "$run" --pattern 'boot-disk-*' --dir /tmp/cvm-boot-disk
+cp -R /tmp/cvm-boot-disk/boot-disk-*/. src/web/public/
+```
+
+CI keeps that artifact for 14 days.
 
 Without the boot disk the page still loads: the loader HEAD-checks
 the manifest and falls into a stub state that renders the IDE chrome
@@ -129,8 +134,7 @@ npm run test:unit                       # JS pipeline unit tests
 tests. That list is currently empty (the pure-C engines it covered
 belonged to the retired CMake apps), but the harness is kept: if you
 split a sample into a Toolbox shell plus a pure-C engine, host tests
-for the engine go there — see
-[`src/app/README.md`](../src/app/README.md#architectural-pattern-toolbox-shell--pure-c-engine).
+for the engine go there.
 
 ## Loop 2 — ship via CI
 

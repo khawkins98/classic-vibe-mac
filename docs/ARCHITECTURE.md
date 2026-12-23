@@ -132,7 +132,8 @@ Welcome placeholder, ready for Build & Run."
 7. **Boot.** System 7.5.5 paints, blesses its System Folder, runs
    Startup Items (empty by default — the boot disk no longer
    auto-launches anything). The sample the visitor picked is
-   mounted on a fresh secondary disk and auto-launches from there.
+   mounted on a fresh secondary disk. The visitor opens that disk and
+   double-clicks the app to launch it.
 
 Total wall time on the deployed site: ~5-10s on a warm cache.
 

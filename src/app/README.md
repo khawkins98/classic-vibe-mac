@@ -49,10 +49,7 @@ them in `SAMPLE_PROJECTS` order, not this one.
 | 6 | `wasm-glypha3/` | John Calhoun's 1992 arcade game (MIT), vendored whole, including its 2.7 MB upstream `.r`. |
 
 `CMakeLists.txt` is an empty aggregator with no `add_subdirectory()`
-calls. The `Build` workflow
-(`.github/workflows/build.yml`) still configures and builds it with the
-Retro68 Docker image so the CMake path doesn't rot, but it produces
-nothing and none of the samples depend on it. Don't add samples there.
+calls. Nothing builds it, in CI or locally. Don't add samples there.
 
 ## Adding a sample
 

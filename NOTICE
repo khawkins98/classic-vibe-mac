@@ -65,9 +65,8 @@ Infinite Mac commit.
 Retro68 (mixed: GPL-2.0+, GPL-3.0+, permissive)
 -----------------------------------------------
 
-The build pipeline cross-compiles our Mac app against the Retro68
-toolchain (https://github.com/autc04/Retro68) via the rolling Docker
-image `ghcr.io/autc04/retro68:latest`. Retro68 is composed of GCC
+Mac apps are compiled with the Retro68 toolchain
+(https://github.com/autc04/Retro68), in the browser. Retro68 is composed of GCC
 (GPL-3.0+ with the GCC Runtime Library Exception), binutils
 (GPL-2.0+ / GPL-3.0+ depending on component), and Mac-specific
 runtime headers/libraries under various permissive licenses.
@@ -75,7 +74,7 @@ runtime headers/libraries under various permissive licenses.
 In-browser compiler toolchain (src/web/public/wasm-cc1/*)
 ---------------------------------------------------------
 
-Beyond the CI cross-compile, classic-vibe-mac **also redistributes**
+classic-vibe-mac **redistributes**
 a wasm-compiled subset of Retro68 to the browser so users can
 compile Mac apps in their tab. The shipped artifacts:
 
