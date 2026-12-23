@@ -16,8 +16,8 @@ new dated section.
 
 ### Added
 
-- Opening a share link, or a hand-over from wasm-retro-cc, asks before replacing edits you've saved to that file ([#PR](https://github.com/khawkins98/classic-vibe-mac/pull/PR)).
-- `.zip` exports of duplicated projects can be opened in another browser, which recreates the project ([#PR](https://github.com/khawkins98/classic-vibe-mac/pull/PR)).
+- Opening a share link, or a hand-over from wasm-retro-cc, asks before replacing edits you've saved to that file ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- `.zip` exports of duplicated projects can be opened in another browser, which recreates the project ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Reset now works on duplicated projects, restoring from the sample they came from ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
 - CI checks PR titles for Conventional Commits and typechecks `src/web` ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
 - Picker blurbs for the five samples that lacked one (glypha3, arkanoid, mdpad, icon-gallery, debug-console) ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
@@ -26,7 +26,7 @@ new dated section.
 
 ### Changed
 
-- CI builds the boot disk without the Retro68 container, and a failed boot disk now blocks the deploy ([#PR](https://github.com/khawkins98/classic-vibe-mac/pull/PR)).
+- CI builds the boot disk without the Retro68 container, and a failed boot disk now blocks the deploy ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Sample source files are discovered automatically from `src/app/wasm-*/`; `SEED_FILES` is gone ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
 - One resource-fork merger with explicit precedence replaces the two that disagreed ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
 - Ethernet relay: the public `/list` endpoint is removed; rate limits keyed by a stable per-socket id ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
@@ -37,9 +37,9 @@ new dated section.
 
 ### Fixed
 
-- Build & Run no longer stays locked until reload when the Mac can't start ([#PR](https://github.com/khawkins98/classic-vibe-mac/pull/PR)).
-- The Debug Console shows `cvm_log()` output from the running Mac, including after a reboot. Before, nothing your app logged ever arrived ([#PR](https://github.com/khawkins98/classic-vibe-mac/pull/PR)).
-- Duplicated projects: the Icon Gallery finds its icons, exported `.zip`s re-import, and the project menu lists them ([#PR](https://github.com/khawkins98/classic-vibe-mac/pull/PR)).
+- Build & Run no longer stays locked until reload when the Mac can't start ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- The Debug Console shows `cvm_log()` output from the running Mac, including after a reboot. Before, nothing your app logged ever arrived ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- Duplicated projects: the Icon Gallery finds its icons, exported `.zip`s re-import, and the project menu lists them ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Open Quickly shows “No matching files” and keeps the search field focused when Enter has no match to open ([#379](https://github.com/khawkins98/classic-vibe-mac/issues/379), [#380](https://github.com/khawkins98/classic-vibe-mac/pull/380), [#382](https://github.com/khawkins98/classic-vibe-mac/pull/382)).
 - Shared files retain subsequent saved edits on reload. Empty files round-trip, and invalid link contents leave the stored copy intact ([#381](https://github.com/khawkins98/classic-vibe-mac/pull/381)).
 - A failed browser-storage read no longer lets the bundled copy overwrite your saved file, at startup or on open ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
