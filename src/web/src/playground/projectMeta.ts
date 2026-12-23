@@ -45,8 +45,8 @@ export function parseProjectMeta(
   need(raw.format === FORMAT, "format version");
   // Same shape main.ts generates, and it can't collide with a sample id.
   need(raw.id === projectId && matches(projectId, /^user-[a-z0-9-]{1,60}$/), "id");
-  const label = typeof raw.label === "string" ? raw.label.trim() : "";
-  need(label.length > 0 && label.length <= 100, "label");
+  const label = typeof raw.label === "string" ? raw.label.trim().slice(0, 100) : "";
+  need(label.length > 0, "label");
   const files = raw.files;
   need(
     Array.isArray(files) &&
@@ -61,8 +61,9 @@ export function parseProjectMeta(
   need(matches(raw.appType, /^[\x20-\x7E]{4}$/), "appType");
   need(matches(raw.appCreator, /^[\x20-\x7E]{4}$/), "appCreator");
   need([1, 2, 3, 4, 5, 6].includes(raw.complexity as number), "complexity");
+  // Unknown when the sample has since been renamed or retired. The user's
+  // files are all in the .zip, so import it as a project with no source.
   const source = samples.find((s) => s.id === raw.sourceProjectId);
-  need(raw.sourceProjectId === undefined || source !== undefined, "source sample");
 
   return {
     ...source,

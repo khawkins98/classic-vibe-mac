@@ -141,3 +141,19 @@ test("source handed over from wasm-retro-cc asks before replacing saved edits", 
   await expect(editor).toHaveText("handed over");
   expect(asked).toBe(2);
 });
+
+test("source handed over from wasm-retro-cc opens, whatever was open before", async ({ page }) => {
+  const home = new URL(process.env.CVM_BASE_URL ?? "/", "http://localhost:5173").href;
+  const editor = page.locator("#cvm-pg-editor-mount .cm-content");
+  await page.goto(home);
+  await page.locator("#cvm-files-project").selectOption("wasm-snake");
+  await expect(page.getByRole("tab", { name: "snake.c", exact: true })).toHaveCount(1);
+  await expect(editor).toContainText("snake");
+
+  await page.goto("about:blank");
+  await page.goto(`${home}#cvm-import-source=${Buffer.from("handed over").toString("base64url")}`);
+  await expect(editor).toHaveText("handed over");
+  await expect(page.locator("#cvm-pg-project")).toHaveValue("wasm-hello");
+  // Nothing was updated on this visit, so nothing should claim it was.
+  await expect(page.locator(".cvm-pg-banner--info")).toHaveCount(0);
+});

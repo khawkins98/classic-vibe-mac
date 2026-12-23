@@ -204,8 +204,8 @@ test("migrationActionFor: edited file (hash differs) is preserved", () => {
   );
 });
 
-test("migrationActionFor: no recorded seed hash (legacy) refreshes", () => {
-  assert.equal(migrationActionFor("abcd1234", { status: "absent" }), "refresh");
+test("migrationActionFor: no recorded seed hash (imported, or very old) is preserved", () => {
+  assert.equal(migrationActionFor("abcd1234", { status: "absent" }), "preserve");
 });
 
 test("migrationActionFor: seed-hash read error preserves (never overwrite on error)", () => {

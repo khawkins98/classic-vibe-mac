@@ -33,6 +33,7 @@ import {
   loadProjectFiles,
   writeUserFile,
 } from "./playground/persistence";
+import { UI_FILE, UI_PROJECT } from "./playground/projectSession";
 
 // Identity stamp printed on every page load. Survives in DevTools across
 // reloads/navigation, so we can tell at a glance which deploy a user's
@@ -496,11 +497,6 @@ async function consumeImportSourceFragment(): Promise<boolean> {
     );
     return false;
   }
-  // Pin the project dropdown to wasm-hello at the DOM level so the
-  // playground's first read uses our imported file (not whatever the
-  // dropdown happened to remember from a previous tab). Safe to do
-  // before mountPlayground runs — the dropdown's `select` element is
-  // in the static HTML at the top of this file.
   try {
     if (
       (await wouldOverwriteEdits("wasm-hello", "hello.c", source)) &&
@@ -510,13 +506,9 @@ async function consumeImportSourceFragment(): Promise<boolean> {
       return false;
     }
     await persistWriteFile("wasm-hello", "hello.c", source);
-    // Mark the IDB as already at the current bundleVersion so the
-    // playground's initPersistence smart-migration path doesn't
-    // immediately overwrite our just-written file with the bundled
-    // hello.c. (On a fresh tab this would otherwise fire because the
-    // "bundleVersion" ui-state key starts unset → smart-migrate runs →
-    // sees no per-file seedHash → silently refreshes back to bundled.)
-    await persistWriteUiState("bundleVersion", BUNDLE_VERSION);
+    // Make it the file the editor opens, whatever was open last time.
+    await persistWriteUiState(UI_PROJECT, "wasm-hello");
+    await persistWriteUiState(UI_FILE, "hello.c");
   } catch (e) {
     console.warn("[cvm] cvm-import-source IDB write failed:", e);
     return false;
@@ -557,14 +549,6 @@ if (playgroundEl) {
   // tears down the worker, spawns a fresh one with the new disk in the
   // secondary slot, and resolves once the second boot is complete.
   playgroundReady = importReady.then(async (imported) => {
-    if (imported) {
-      // Pin the dropdown to wasm-hello so the editor mounts that
-      // project — regardless of which project the dropdown last
-      // remembered. Setting .value before mountPlayground runs is
-      // enough; the editor reads activeProjectId() during its init.
-      const sel = getProjectDropdown();
-      if (sel) sel.value = "wasm-hello";
-    }
     // User-projects cache must be populated before mountPlayground
     // renders the dropdown / looks up the initial project.
     await userProjectsReady;

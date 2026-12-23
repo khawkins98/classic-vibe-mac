@@ -44,6 +44,8 @@ new dated section.
 - Build & Run no longer stays locked until reload when the Mac can't start ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - The Debug Console shows `cvm_log()` output from the running Mac, including after a reboot. Before, nothing your app logged ever arrived ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - A dropped connection no longer corrupts the running Mac's disk. Failed reads are retried, and if that doesn't help the Mac stops with an explanation ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- Work opened from a `.zip` or handed over from wasm-retro-cc is no longer replaced by the stock sample after a site update. Sample files saved before the app tracked edits are now kept too, so use Reset to get their latest version ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- A hand-over from wasm-retro-cc opens the file it brought, even if another project was open last time ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Sample files that fail to download after an update are retried on the next visit instead of staying out of date ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Duplicated projects: the Icon Gallery finds its icons, exported `.zip`s re-import, and the project menu lists them ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Open Quickly shows “No matching files” and keeps the search field focused when Enter has no match to open ([#379](https://github.com/khawkins98/classic-vibe-mac/issues/379), [#380](https://github.com/khawkins98/classic-vibe-mac/pull/380), [#382](https://github.com/khawkins98/classic-vibe-mac/pull/382)).

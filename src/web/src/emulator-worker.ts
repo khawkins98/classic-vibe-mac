@@ -50,6 +50,7 @@
  */
 
 import { fetchChunk } from "./chunk-fetch";
+import { consoleTail } from "./consoleTail";
 import {
   InputBufferAddresses,
   LockStates,
@@ -413,7 +414,8 @@ self.addEventListener("message", (ev: MessageEvent) => {
 // that run every frame check the cvm_log() file and push what's new.
 const CONSOLE_LOG_PATH = "/Shared/__cvm_console.log";
 const CONSOLE_CHECK_MS = 500;
-let consoleOffset = 0;
+let consoleSeen: Uint8Array = new Uint8Array();
+let consoleStamp = "";
 let nextConsoleCheck = 0;
 
 function pushConsoleOutput(): void {
@@ -421,19 +423,19 @@ function pushConsoleOutput(): void {
   if (now < nextConsoleCheck || !activeFs) return;
   nextConsoleCheck = now + CONSOLE_CHECK_MS;
   try {
-    const totalSize: number = activeFs.analyzePath(CONSOLE_LOG_PATH).exists
-      ? activeFs.stat(CONSOLE_LOG_PATH).size
-      : 0;
-    if (totalSize === consoleOffset) return;
-    // A shorter file means cvm_log_reset(): start again from the top. The
-    // main thread sees `reset` and clears the pane.
-    const reset = totalSize < consoleOffset;
-    const all: Uint8Array = totalSize > 0
-      ? activeFs.readFile(CONSOLE_LOG_PATH, { encoding: "binary" })
+    const exists: boolean = activeFs.analyzePath(CONSOLE_LOG_PATH).exists;
+    const stat = exists ? activeFs.stat(CONSOLE_LOG_PATH) : null;
+    // Cheap check first, so an idle Mac doesn't re-read the file.
+    const stamp = stat ? `${stat.size}:${+stat.mtime}` : "";
+    if (stamp === consoleStamp) return;
+    const current: Uint8Array = exists
+      ? new Uint8Array(activeFs.readFile(CONSOLE_LOG_PATH, { encoding: "binary" }))
       : new Uint8Array();
-    const bytes = new Uint8Array(all.slice(reset ? 0 : consoleOffset));
-    consoleOffset = all.length;
-    self.postMessage({ type: "console_data", bytes, reset }, [bytes.buffer]);
+    consoleStamp = stamp;
+    const news = consoleTail(consoleSeen, current);
+    if (!news) return;
+    consoleSeen = current;
+    self.postMessage({ type: "console_data", ...news }, [news.bytes.buffer]);
   } catch {
     // The Mac may be mid-write; the next check picks it up.
   }

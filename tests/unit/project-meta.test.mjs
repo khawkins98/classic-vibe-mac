@@ -48,9 +48,15 @@ test("asset paths come from the sample, never from the archive", () => {
 });
 
 test("a project with no traceable sample still imports, without assets", () => {
-  const p = parse({ sourceProjectId: undefined });
-  assert.equal(p.sourceProjectId, undefined);
-  assert.equal(p.binaryAssets, undefined);
+  for (const sourceProjectId of [undefined, "wasm-retired"]) {
+    const p = parse({ sourceProjectId });
+    assert.equal(p.sourceProjectId, undefined);
+    assert.equal(p.binaryAssets, undefined);
+  }
+});
+
+test("a long label is shortened rather than refused", () => {
+  assert.equal(parse({ label: "x".repeat(300) }).label.length, 100);
 });
 
 for (const [name, change] of Object.entries({
@@ -64,7 +70,6 @@ for (const [name, change] of Object.entries({
   "path in outputName": { outputName: "../x.bin" },
   "bad creator": { appCreator: "TOOLONG" },
   "bad complexity": { complexity: 9 },
-  "unknown sample": { sourceProjectId: "wasm-nope" },
 })) {
   test(`rejects ${name}`, () => assert.throws(() => parse(change), /invalid/));
 }

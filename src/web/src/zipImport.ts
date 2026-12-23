@@ -143,7 +143,7 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
       }
     }
     const importedBefore = result.filesImported.length;
-    const failedBefore = result.errors.length;
+    let writeFailed = false;
     for (const { filename, entry } of files) {
       const starter = project.files.includes(filename);
       if (!starter && !isUserFilename(filename)) {
@@ -163,6 +163,7 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
         result.projectId = project.id;
         result.filesImported.push(`${project.id}/${filename}`);
       } catch (e) {
+        writeFailed = true;
         result.errors.push(
           `Failed to write ${project.id}/${filename}: ${(e as Error).message ?? e}`,
         );
@@ -173,7 +174,7 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
       // List the project only once its files are in place, so a failed
       // import can't leave a broken entry in the project menu.
       try {
-        if (result.errors.length > failedBefore) throw new Error("some files couldn't be saved");
+        if (writeFailed) throw new Error("some files couldn't be saved");
         await addUserProject(project);
       } catch (e) {
         result.errors.push(`Couldn't add project "${project.label}": ${(e as Error).message ?? e}`);

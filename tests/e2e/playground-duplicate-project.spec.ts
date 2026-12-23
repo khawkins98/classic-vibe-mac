@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile, writeFile } from "node:fs/promises";
 import JSZip from "jszip";
 import { buildAndRun, installFakeEmulator } from "./fakeEmulator";
 
@@ -55,7 +56,11 @@ test("a duplicated project's .zip restores it here and in another browser", asyn
   expect(await openZip(page, zip)).toContain("Imported 1 file");
   await expect(page.locator(editor)).toHaveText("int main(void) { return 7; }");
 
-  // Another browser: recreates it, and it can be picked again later.
+  // Another browser: recreates it, and it can be picked again later. Files
+  // that came along when someone re-zipped the folder don't get in the way.
+  const rezipped = await JSZip.loadAsync(await readFile(zip));
+  rezipped.file(`${id}/.DS_Store`, "junk");
+  await writeFile(zip, await rezipped.generateAsync({ type: "nodebuffer" }));
   const other = await browser.newContext();
   try {
     const fresh = await other.newPage();

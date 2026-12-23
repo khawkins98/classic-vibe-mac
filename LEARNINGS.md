@@ -371,6 +371,14 @@ cached it, so one network blip silently corrupted the running Mac's disk.
 `chunk-fetch.ts` now retries, then stops the Mac with an explanation. Never
 answer a failed read with made-up data.
 
+### 2026-12-23 — "We don't know" must mean "keep the user's file"
+
+The post-deploy sample refresh treated a stored file with no seed hash as
+untouched and replaced it. But `.zip` imports and hand-over links store files
+without one, so the user's own work was swapped for the stock sample. No seed
+hash now means *preserve*; only content we can prove we seeded is refreshed.
+A red-team review found it; every test had used files with a seed hash.
+
 ### 2026-12-23 — The Debug Console never worked on the real emulator
 **Context:** A fake-worker test showed the Console dying after a reboot. With that fixed it was still empty on a real boot, first or second.
 **Finding:** Three faults hid behind each other. (1) Once BasiliskII's main loop starts, the worker never returns to its event loop, so `poll_console` messages were never read; messages *from* the worker still get out. (2) Infinite Mac's core names the extfs volume "The Outside World", not "Unix", so `cvm_log()` had been failing silently. (3) A file the Mac creates on that volume isn't visible straight away: `HCreate` and `HOpen` return -43, and a second `HCreate` empties it.

@@ -35,6 +35,7 @@ import {
   runInTransaction,
   readWithRetry,
   seedActionFor,
+  hashString,
   migrationActionFor,
   classifyBundledResponse,
   type ReadResult,
@@ -47,19 +48,6 @@ const STORE_FILES = "files";
 const STORE_UI = "ui-state";
 const KEY_BUNDLE_VERSION = "bundleVersion";
 const SEED_HASH_PREFIX = "seedHash:";
-
-/**
- * djb2-inspired 32-bit hash of a string — fast change detection.
- * Not cryptographically strong, but collision resistance is fine for
- * "did the user edit this file?" comparisons.
- */
-function hashString(s: string): string {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) {
-    h = (Math.imul(h, 33) + s.charCodeAt(i)) >>> 0;
-  }
-  return h.toString(16).padStart(8, "0");
-}
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let persistent = true;
@@ -475,7 +463,7 @@ const KEY_PENDING_REFRESH = "cvm:pending-refresh";
 /**
  * Smart bundle migration: instead of wiping all stored files when the
  * bundle version changes, only update files the user hasn't edited.
- * Files where `hash(user content) !== seedHash` are preserved untouched.
+ * Files whose hash doesn't match a recorded seed hash are preserved.
  *
  * `only` limits the run to those files (`fileKey`s).
  *
@@ -501,14 +489,12 @@ async function smartMigrateFiles(
 
       const seedHash = await readSeedHash(project.id, filename);
       if (migrationActionFor(hashString(stored.content), seedHash) === "preserve") {
-        // User has edited this file, or we couldn't read its seed hash
-        // and so can't tell — preserve it.
+        // The user edited or imported this file, or we can't tell.
         preservedCount++;
         continue;
       }
 
-      // No edits detected (or first migration with no seed hash history):
-      // silently refresh to the new bundled version.
+      // Still exactly what we seeded: silently refresh to the new version.
       const newBundled = await fetchBundledFileResult(baseUrl, project.id, filename);
       if (newBundled.status === "ok") {
         if (await writeFile(project.id, filename, newBundled.content)) {
@@ -516,9 +502,7 @@ async function smartMigrateFiles(
         }
       } else if (newBundled.status === "error") {
         // Keep the old copy — better than an empty editor — and retry next
-        // visit. Recording its hash means edits made before then are
-        // recognised, even if the file never had a seed hash.
-        await recordSeedHash(project.id, filename, stored.content);
+        // visit. Its seed hash stays, so edits made before then are kept.
         pending.push(key);
       }
       // `missing`: no longer bundled, so there is nothing to refresh to.
@@ -550,7 +534,9 @@ export async function initPersistence(
       baseUrl,
       stored === BUNDLE_VERSION ? new Set(leftOver) : undefined,
     );
-    preservedCount = result.preservedCount;
+    // On a first visit nothing was updated, so there is nothing to report
+    // about a file that a hand-over link has just written.
+    if (stored !== undefined) preservedCount = result.preservedCount;
     if (retry || result.pending.length > 0) {
       await writeUiState(KEY_PENDING_REFRESH, result.pending);
     }
