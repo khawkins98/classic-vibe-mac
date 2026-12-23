@@ -14,7 +14,7 @@ declare global {
   interface Window {
     /** What each boot does, in order; the last entry repeats. */
     cvmFakeBoots: FakeBoot[];
-    cvmFakeWorkers: Array<{ terminated: boolean; disks: string[] }>;
+    cvmFakeWorkers: Array<{ terminated: boolean; disks: string[]; input: SharedArrayBuffer }>;
   }
 }
 
@@ -35,7 +35,11 @@ export async function installFakeEmulator(
     window.cvmFakeWorkers = [];
 
     class FakeEmulatorWorker extends EventTarget {
-      #state = { terminated: false, disks: [] as string[] };
+      #state = {
+        terminated: false,
+        disks: [] as string[],
+        input: new SharedArrayBuffer(400),
+      };
       #number = window.cvmFakeWorkers.push(this.#state);
 
       #reply(data: unknown): void {
@@ -64,7 +68,7 @@ export async function installFakeEmulator(
               type: "emulator_handles",
               videoBuffer: new SharedArrayBuffer(screenWidth * screenHeight * 4),
               videoModeBuffer: new SharedArrayBuffer(40),
-              inputBuffer: new SharedArrayBuffer(400),
+              inputBuffer: this.#state.input,
               inputBufferSize: 100,
               videoBufferSize: screenWidth * screenHeight * 4,
               screenWidth,

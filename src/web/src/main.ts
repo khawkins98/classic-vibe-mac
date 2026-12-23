@@ -59,6 +59,7 @@ import {
   pickZipFile,
   summariseImport,
 } from "./zipImport";
+import { setStatus } from "./playground/playgroundShell";
 import { openHelp } from "./helpPalette";
 import { openToolboxReference } from "./playground/toolbox-reference-window";
 import { openAbout } from "./aboutPalette";
@@ -802,10 +803,17 @@ function slugifyProjectLabel(label: string): string {
   return s.length > 0 ? s.slice(0, 24) : "project";
 }
 
-/** "Sunny Greeting" → "SunnyGreeting.bin"; undefined if nothing usable is left. */
-function outputNameFromLabel(label: string): string | undefined {
-  const name = label.replace(/[^A-Za-z0-9_-]+/g, "").slice(0, 31);
-  return name ? `${name}.bin` : undefined;
+/**
+ * "Sunny Greeting" → "SunnyGreeting.bin"; undefined if nothing usable is
+ * left. The name shares a disk with the project's binary assets
+ * (`icons.rsrc.bin` → "Icons"), so it mustn't match one, and a leading
+ * "_" would sort after the disk's own icon file.
+ */
+function outputNameFromLabel(label: string, assets: readonly string[] = []): string | undefined {
+  const name = label.replace(/[^A-Za-z0-9_-]+/g, "").replace(/^[_-]+/, "").slice(0, 28);
+  if (!name) return undefined;
+  const taken = assets.some((a) => a.replace(/\.rsrc\.bin$/i, "").toLowerCase() === name.toLowerCase());
+  return `${name}${taken ? "App" : ""}.bin`;
 }
 
 async function handleDuplicateProject(): Promise<void> {
@@ -864,7 +872,7 @@ async function handleDuplicateProject(): Promise<void> {
     id,
     label: label.trim(),
     // What the app is called on the Mac, so it isn't named after the sample.
-    outputName: outputNameFromLabel(label) ?? src.outputName,
+    outputName: outputNameFromLabel(label, src.binaryAssets) ?? src.outputName,
     appCreator: creator,
     // Clone the files list so subsequent mutations to the source don't
     // leak into the duplicate.
@@ -918,6 +926,8 @@ async function handleOpenZip(): Promise<void> {
       }
       recordRecentProject(result.projectId);
     }
+    const status = document.getElementById("cvm-pg-status");
+    if (status) setStatus(status, summariseImport(result, findProject), result.ok ? "ok" : "info");
   } finally {
     if (!remounting) {
       progress.close();

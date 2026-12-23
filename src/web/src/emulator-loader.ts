@@ -145,6 +145,7 @@ function disposeSession(s: ActiveSession): void {
   s.ac.abort();
   if (s.rafId) cancelAnimationFrame(s.rafId);
   s.unwireInput?.();
+  setInputBuffer(null);
   s.teardownVisibility?.();
   s.stopConsoleWatcher?.();
   s.worker?.terminate();

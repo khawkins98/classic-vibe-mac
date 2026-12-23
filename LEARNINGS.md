@@ -369,7 +369,8 @@ and the Mac looks at them about 60 times a second. Two things got lost:
   selected. Touch taps always do this, since there's no hover first.
 
 `emulator-input.ts` now sends moves and button changes separately and at
-least 40 ms apart. When driving the Mac from a script, expect the same.
+least 40 ms apart, counted from when the Mac takes the last one: a slow disk
+read can hold it up for longer than that. When driving the Mac from a script, expect the same.
 
 ### 2026-12-23 — `worker.terminate()` leaves the old Mac running for ~2 s, with its network cut
 

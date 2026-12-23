@@ -50,6 +50,8 @@ let drainScheduled = false;
  *  was before. */
 const MIN_BUTTON_GAP_MS = 40;
 let lastMouseAt = 0;
+/** A mouse event has been written and the Mac hadn't taken it when we last looked. */
+let mouseInFlight = false;
 let lastX = -1;
 let lastY = -1;
 
@@ -60,6 +62,8 @@ let lastY = -1;
  */
 export function setInputBuffer(buffer: SharedArrayBuffer | null): void {
   inputView = buffer ? new Int32Array(buffer) : null;
+  queue.length = 0; // meant for the previous Mac
+  mouseInFlight = false;
   lastX = lastY = -1; // a restarted Mac starts with its own pointer position
   if (inputView) tryDrainQueue();
 }
@@ -92,7 +96,21 @@ function releaseLock(view: Int32Array): void {
  * upstream `#tryToSendInput`.
  */
 function tryDrainQueue(): void {
-  if (!inputView || queue.length === 0) return;
+  if (!inputView) return;
+  // The gap runs from when the Mac takes the last mouse event, not from when
+  // we wrote it: a slow disk read can hold the Mac up for longer than the gap.
+  if (mouseInFlight) {
+    if (
+      Atomics.load(inputView, InputBufferAddresses.globalLockAddr) !==
+      LockStates.READY_FOR_UI_THREAD
+    ) {
+      scheduleDrain();
+      return;
+    }
+    mouseInFlight = false;
+    lastMouseAt = performance.now();
+  }
+  if (queue.length === 0) return;
   const length = inputBatchLength(queue);
   const changesButton = queue
     .slice(0, length)
@@ -109,7 +127,7 @@ function tryDrainQueue(): void {
   // One cycle carries one mouse position, one button change and one key
   // event; the rest stays queued for the next (see inputBatch.ts).
   const batch = queue.splice(0, length);
-  if (batch.some((ev) => ev.type.startsWith("mouse"))) lastMouseAt = performance.now();
+  if (batch.some((ev) => ev.type.startsWith("mouse"))) mouseInFlight = true;
   let hasMousePosition = false;
   let mouseX = 0;
   let mouseY = 0;
@@ -162,7 +180,7 @@ function tryDrainQueue(): void {
 
   releaseLock(inputView);
 
-  if (queue.length) scheduleDrain();
+  if (queue.length || mouseInFlight) scheduleDrain();
 }
 
 function scheduleDrain(delay = 0): void {

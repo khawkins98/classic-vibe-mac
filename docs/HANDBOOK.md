@@ -358,7 +358,8 @@ Two paths, depending on what you're starting from:
 2. **File → Duplicate as new project…** — name it, then pick a creator
    code: four characters that tell the Mac which app this is, such as
    `CVMN`. Any four will do if your other apps don't use them. On the
-   Mac, the app takes your project's name without spaces.
+   Mac, the app takes your project's name, keeping only unaccented letters,
+   digits, `-` and `_`. If none are left, it keeps the sample's name.
 3. The dropdown now lists your new project. The editor switches
    to it. Edit, Build & Run, iterate. Your edits don't touch the
    original sample.

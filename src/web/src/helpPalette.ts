@@ -71,7 +71,8 @@ const HELP_HTML = /* html */ `
     <li>Double-click that disk, then double-click the app inside it.</li>
     <li>Compiler stage timings + identity stamps appear in the
         <em>Output</em> panel (bottom right). <em>Special → Reboot
-        Mac</em> re-launches the last build without recompiling.</li>
+        Mac</em> restarts the Mac with your last build's disk, without
+        recompiling.</li>
   </ol>
 
   <h3>How it compiles</h3>

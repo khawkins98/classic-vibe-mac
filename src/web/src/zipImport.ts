@@ -150,9 +150,13 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
       const replaced: string[] = [];
       for (const { filename, entry } of files) {
         if (!project.files.includes(filename) && !isUserFilename(filename)) continue;
-        if (await wouldOverwriteEdits(project.id, filename, await entry.async("string"))) {
-          replaced.push(filename);
+        let content: string;
+        try {
+          content = await entry.async("string");
+        } catch {
+          continue; // damaged entry: nothing to write, and reported below
         }
+        if (await wouldOverwriteEdits(project.id, filename, content)) replaced.push(filename);
       }
       if (replaced.length > 0 && !confirmZipOverwrite(replaced, project.label)) {
         result.filesSkipped.push(...files.map((f) => `${projectId}/${f.filename}`));
@@ -210,7 +214,7 @@ function confirmZipOverwrite(filenames: string[], projectLabel: string): boolean
     `You already have "${projectLabel}", and this .zip has different versions of files you've edited:\n\n` +
       `${filenames.join("\n")}\n\n` +
       `Replace your saved copies with the versions from the .zip?\n\n` +
-      `Cancel keeps yours. To keep both, cancel, choose File → Duplicate as new project… and then open the .zip again.`,
+      `Cancel keeps yours. To keep both: cancel, open "${projectLabel}", choose File → Duplicate as new project…, then open the .zip again.`,
   );
 }
 

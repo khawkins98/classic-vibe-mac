@@ -96,7 +96,8 @@ gh run download "$run" --pattern 'boot-disk-*' --dir /tmp/cvm-boot-disk
 cp -R /tmp/cvm-boot-disk/boot-disk-*/. src/web/public/
 ```
 
-CI keeps that artifact for 14 days.
+CI keeps that artifact for 14 days. If the download says there are no
+valid artifacts, `main` hasn't built recently, so use the script above.
 
 Without the boot disk the page still loads: the loader HEAD-checks
 the manifest and falls into a stub state that renders the IDE chrome

@@ -71,9 +71,9 @@ For more, take the [guided tour](./docs/HOW-IT-WORKS.md), then the
 
 ## Run it locally
 
-You need Node 24 or later, npm and Git. You also need `hfsutils`
-(`brew install hfsutils`, or `apt-get install hfsutils` on Debian and
-Ubuntu) to prepare the Mac's startup disk.
+You need Node 24 or later, npm and Git. Preparing the Mac's startup disk
+also takes Python 3 and `hfsutils` (`brew install hfsutils`, or
+`apt-get install hfsutils` on Debian and Ubuntu).
 
 ```sh
 git clone https://github.com/khawkins98/classic-vibe-mac.git
