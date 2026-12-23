@@ -5,24 +5,31 @@ import { expect, test, type Page } from "@playwright/test";
 
 const KEY = "wasm-debug-console/console.c";
 
-/** Run one read or write against the playground's IndexedDB. */
-async function idb(page: Page, store: "files" | "ui-state", key: string, value?: string) {
+/** Run one request against a store in the playground's IndexedDB. */
+async function idb(page: Page, store: string, key: string, value?: unknown): Promise<unknown> {
   return page.evaluate(
-    ([store, key, value]) =>
-      new Promise<unknown>((resolve, reject) => {
+    ({ store, key, value }) =>
+      new Promise((resolve, reject) => {
         const open = indexedDB.open("cvm-playground");
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
-          const tx = open.result.transaction(store!, "readwrite");
-          const s = tx.objectStore(store!);
-          const req = value === undefined ? s.get(key!) : s.put(value, key!);
-          tx.oncomplete = () => (open.result.close(), resolve(req.result));
+          const tx = open.result.transaction(store, "readwrite");
+          const s = tx.objectStore(store);
+          const req: IDBRequest = value === undefined ? s.get(key) : s.put(value, key);
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve(req.result);
+          };
           tx.onerror = () => reject(tx.error);
         };
       }),
-    [store, key, value] as const,
+    { store, key, value },
   );
 }
+
+const save = (page: Page, content: string) => idb(page, "files", KEY, { content });
+const saved = async (page: Page) =>
+  ((await idb(page, "files", KEY)) as { content: string } | undefined)?.content;
 
 async function visit(page: Page) {
   await page.goto("/");
@@ -32,28 +39,30 @@ async function visit(page: Page) {
 /** Visit with a stale sample stored, while its new version can't be fetched. */
 async function visitWithFailedRefresh(page: Page) {
   await visit(page);
-  await idb(page, "files", KEY, "old sample");
+  await save(page, "old sample");
   await idb(page, "ui-state", "bundleVersion", "previous-deploy");
   const url = `**/sample-projects/${KEY}`;
-  await page.route(url, (route) => route.abort());
+  let attempts = 0;
+  await page.route(url, (route) => (attempts++, route.abort()));
   await visit(page);
-  expect(await idb(page, "files", KEY)).toBe("old sample");
+  expect(attempts).toBe(1);
+  expect(await saved(page)).toBe("old sample");
   await page.unroute(url);
 }
 
 test("a sample that failed to refresh is retried on the next visit", async ({ page }) => {
   await visitWithFailedRefresh(page);
   await visit(page);
-  expect(await idb(page, "files", KEY)).toContain("#include <cvm_log.h>");
+  expect(await saved(page)).toContain("#include <cvm_log.h>");
   // Settled: later visits leave the file alone.
-  await idb(page, "files", KEY, "my edit");
+  await save(page, "my edit");
   await visit(page);
-  expect(await idb(page, "files", KEY)).toBe("my edit");
+  expect(await saved(page)).toBe("my edit");
 });
 
 test("the retry keeps edits made in the meantime", async ({ page }) => {
   await visitWithFailedRefresh(page);
-  await idb(page, "files", KEY, "my edit");
+  await save(page, "my edit");
   await visit(page);
-  expect(await idb(page, "files", KEY)).toBe("my edit");
+  expect(await saved(page)).toBe("my edit");
 });
