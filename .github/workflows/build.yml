@@ -1,9 +1,9 @@
 name: Build
 
-# Build the Mac 68k app, package it with the Vite-built web frontend, and
-# publish to GitHub Pages on pushes to main. PRs and feature branches still
-# run the build (for CI signal) but skip the deploy job — we don't want
-# every PR redeploying production.
+# Build the System 7.5.5 boot disk and the Vite web frontend, and publish
+# to GitHub Pages on pushes to main. The sample apps aren't built here: they
+# compile in the visitor's browser. PRs run the build for CI signal but skip
+# the deploy job — we don't want every PR redeploying production.
 on:
   push:
     branches: [main]
@@ -25,66 +25,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-app:
-    name: Cross-compile classic Mac apps (68k)
+  build-boot-disk:
+    name: Build System 7.5.5 boot disk
     runs-on: ubuntu-latest
 
-    # Official Retro68 image, rebuilt on every commit to Retro68 master.
-    # The toolchain lives at /Retro68-build/toolchain inside the container.
-    # Pulling the prebuilt image is dramatically faster (and simpler) than
-    # building Retro68 from source (~2GB toolchain, ~hour-long build).
-    container:
-      image: ghcr.io/autc04/retro68:latest
-
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      # Install hfsutils into the Retro68 container so scripts/build-boot-disk.sh
-      # (below) can build the System 7.5.5 boot disk. The Retro68 image is Debian-based and runs
-      # as root in GH Actions (no sudo needed / available). hfsutils is the classic
-      # HFS toolkit (hformat/hmount/hcopy); do NOT substitute hfsprogs — that is
-      # HFS+ and Basilisk II / classic Mac OS cannot read it (see LEARNINGS.md).
+      # hfsutils is the classic HFS toolkit (hformat/hmount/hcopy) that
+      # scripts/build-boot-disk.sh needs. Do NOT substitute hfsprogs — that
+      # is HFS+ and Basilisk II / classic Mac OS cannot read it (see
+      # LEARNINGS.md).
       - name: Install hfsutils
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends hfsutils
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends hfsutils
 
-      - name: Configure (CMake + Retro68 toolchain)
-        run: |
-          cmake -S src/app -B build \
-            -DCMAKE_TOOLCHAIN_FILE=/Retro68-build/toolchain/m68k-apple-macos/cmake/retro68.toolchain.cmake \
-            -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build build --parallel
-
-      # Sanity check — CMake aggregator has no apps now (#276 Phase 1B
-      # retired the last of PixelPad + MarkdownViewer). The configure
-      # + build steps above succeed against an empty add_subdirectory()
-      # list and produce build/CMakeFiles/ plus nothing else. Kept as
-      # scaffolding for any future host-native app build.
-      - name: Verify build artifacts
-        run: |
-          ls -la build/ || true
-
-      # Bake a bootable System 7.5.5 hard-disk image with our app pre-injected
-      # into :System Folder:Startup Items: . This is the path forward for
-      # auto-launch — System 7's Finder only auto-runs
-      # Startup Items from the boot volume's blessed System Folder, so the
-      # only way to make our app launch on boot without hand-driving the
-      # emulator is to MAKE the boot volume be ours. See LEARNINGS.md
-      # ("Boot disk: build our own…") for the long version.
-      #
-      # IMPORTANT: this disk is built but NOT yet consumed by the page —
-      # the BasiliskII WASM core needs hundreds of lines of worker glue
-      # we haven't ported (EmulatorWorkerApi, video/input/audio/disk
-      # callback channels, BasiliskIIPrefs.txt template, device-image
-      # header). The disk is shipped now so it's ready when the worker
-      # glue lands; until then the loader stays in STUB mode. Building it
-      # in CI also exercises the hfsutils + download path so it doesn't
-      # rot before the port is done.
-      #
-      # Cache the cached upstream image across runs to avoid hitting
+      # Cache the upstream image across runs to avoid hitting
       # archive.org on every push; the cache key is the BOOT_DISK_URL pin
       # (effectively constant within a SHA pin in the script).
       - name: Cache upstream System 7.5.5 image
@@ -94,31 +51,37 @@ jobs:
           key: boot-disk-system755-v1
 
       - name: Build bootable System 7.5.5 disk (vanilla — no preinstalled apps)
-        # With all CMake-built apps retired (#276 Phase 1B), the boot disk
-        # ships as vanilla System 7.5.5: the upstream archive.org image
-        # customised only by build-boot-disk.sh's --shared-dir seeding +
-        # any volume-level tweaks. First arg is empty (no apps to install).
-        # NO_STARTUP_ITEMS retained as a no-op — kept for future "auto-
-        # launch a curated app on boot" experiments after Phase 2 lands.
+        # The upstream archive.org image, customised only by
+        # build-boot-disk.sh's --shared-dir seeding and clean-up. First arg
+        # is empty (no apps to install); NO_STARTUP_ITEMS is a no-op kept
+        # for future "auto-launch a curated app on boot" experiments.
+        #
+        # Without this disk the Mac can't start for anyone, so a failure
+        # stops the run before anything can deploy. PRs never deploy, so
+        # there it is only a warning: an archive.org outage shouldn't block
+        # unrelated work.
         run: |
+          status=0
           NO_STARTUP_ITEMS=1 ./scripts/build-boot-disk.sh \
             "" \
             dist/system755-vibe.dsk \
-            --shared-dir src/web/public/shared || {
-            status=$?
-            echo "::warning::build-boot-disk.sh exited non-zero ($status). Continuing — see docs/TROUBLESHOOTING.md."
-          }
-          if [ -s dist/system755-vibe.dsk ]; then
-            ls -la dist/system755-vibe.dsk
+            --shared-dir src/web/public/shared || status=$?
+          if [ "$status" -eq 0 ] &&
+             [ -s dist/system755-vibe.dsk ] &&
+             [ -s dist/system755-vibe.dsk.json ] &&
+             [ -n "$(ls -A dist/system755-vibe-chunks)" ]; then
             echo "::notice::system755-vibe.dsk built ($(stat -c%s dist/system755-vibe.dsk) bytes)"
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "::warning::Boot disk build failed (exit $status). Continuing because PRs don't deploy — see docs/TROUBLESHOOTING.md."
           else
-            echo "::warning::system755-vibe.dsk was not produced. Web build will proceed without it (loader stays in STUB mode regardless)."
+            echo "::error::Boot disk build failed (exit $status). Not deploying a site whose Mac can't start — see docs/TROUBLESHOOTING.md."
+            exit 1
           fi
 
-      - name: Upload artifacts
+      - name: Upload boot disk
         uses: actions/upload-artifact@v7
         with:
-          name: classic-vibe-mac-${{ github.sha }}
+          name: boot-disk-${{ github.sha }}
           path: |
             dist/system755-vibe.dsk
             dist/system755-vibe.dsk.json
@@ -128,64 +91,35 @@ jobs:
 
   build-web:
     name: Build web frontend (Vite)
-    needs: build-app
-    # Plain ubuntu-latest, NOT the Retro68 container — the web build only
-    # needs Node, and pulling Retro68 (~2GB) for `npm ci && vite build` is
-    # pure waste. The 68k toolchain is already done by the time we get here.
+    needs: build-boot-disk
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
 
-      # Pull the artifact from build-app so we can co-locate dist/app.dsk
-      # next to the Vite output. Downloads to ./artifact/ preserving the
-      # original directory structure (build/, dist/).
-      - name: Download app artifact
+      # The upload's contents all live under dist/, so GH Actions makes
+      # dist/ the artifact root: files arrive at artifact/<name>. On a PR
+      # whose disk build failed there is no artifact to download.
+      - name: Download boot disk
         uses: actions/download-artifact@v8
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         with:
-          name: classic-vibe-mac-${{ github.sha }}
+          name: boot-disk-${{ github.sha }}
           path: artifact
-
-      - name: Verify downloaded artifacts
-        run: |
-          ls -la artifact/
-          # app.dsk retired with the Reader app (#276); the only disk
-          # the web build needs is system755-vibe.dsk (best-effort —
-          # see build-app job for why we don't hard-fail on it).
-          # NOTE: after #276 Phase 1B, the upload's only contents live
-          # under dist/, so GH Actions makes dist/ the artifact root —
-          # files arrive at artifact/<name>, not artifact/dist/<name>.
-          if [ -s artifact/system755-vibe.dsk ]; then
-            echo "system755-vibe.dsk present ($(stat -c%s artifact/system755-vibe.dsk) bytes)."
-          else
-            echo "system755-vibe.dsk missing or empty — loader will stay in STUB mode."
-          fi
 
       - name: Install dependencies
         # Root-level npm ci: workspaces handle src/web automatically.
         run: npm ci
 
-      # The emulator-integration-engineer is adding scripts/fetch-emulator.sh
-      # in parallel; until it lands we proceed without it. Vite build will
-      # still produce a usable site shell — the emulator core just won't be
-      # bundled. Defensive: check both the script file and the npm script.
-      - name: Fetch emulator binaries (if available)
-        run: |
-          if [ -f scripts/fetch-emulator.sh ]; then
-            echo "Found scripts/fetch-emulator.sh — running."
-            bash scripts/fetch-emulator.sh
-          elif npm run | grep -qE '^\s*fetch:emulator\b'; then
-            echo "Found npm script fetch:emulator — running."
-            npm run fetch:emulator
-          else
-            echo "No emulator fetch script present yet — skipping (web build will still produce a site shell)."
-          fi
+      # BasiliskII core + ROM, pinned by SHA-256 in the script.
+      - name: Fetch emulator binaries
+        run: npm run fetch:emulator
 
       # GH Pages serves project sites under /<repo-name>/. Vite needs to know
       # this at build time so asset URLs (and therefore <link>/<script>/asset
@@ -250,6 +184,15 @@ jobs:
           fi
           ls -la src/web/dist/
 
+      # Last check before the deploy: everything the Mac needs to start.
+      - name: Verify the emulator can boot from this build
+        if: github.event_name != 'pull_request'
+        run: |
+          for f in system755-vibe.dsk.json emulator/BasiliskII.js \
+                   emulator/BasiliskII.wasm emulator/Quadra-650.rom; do
+            test -s "src/web/dist/$f" || { echo "::error::missing from the site: $f"; exit 1; }
+          done
+
       # Hand off to the Pages deploy job via the official Pages artifact
       # contract. upload-pages-artifact tars the directory with the right
       # metadata that deploy-pages expects on the other side.
@@ -263,7 +206,7 @@ jobs:
     needs: build-web
     # Gate the deploy on main + non-PR. PRs from forks shouldn't be able to
     # publish to production Pages, and feature-branch pushes shouldn't either.
-    # build-app and build-web still run on those — only the deploy is gated.
+    # The build jobs still run on those — only the deploy is gated.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -277,14 +220,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      # NOTE on cross-origin isolation: GitHub Pages does not serve
-      # COOP/COEP response headers, and SharedArrayBuffer (which BasiliskII
-      # WASM may need) requires a cross-origin-isolated context. The web
-      # frontend is expected to ship a service-worker shim (e.g.
-      # `coi-serviceworker`) to install the headers client-side. If the
-      # emulator fails to boot in production with a SAB error, that's the
-      # likely cause — see docs/TROUBLESHOOTING.md (COOP/COEP row). Owner of the
-      # fix is the emulator-integration-engineer; this job just flags it.
+      # GitHub Pages can't send COOP/COEP response headers, which
+      # SharedArrayBuffer (and so BasiliskII) needs. The vendored
+      # coi-serviceworker adds them client-side. If the emulator fails in
+      # production with a SAB error, start with docs/TROUBLESHOOTING.md
+      # (COOP/COEP row).
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5

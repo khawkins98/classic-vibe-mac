@@ -30,17 +30,6 @@
 #   <output.dsk>            — the modified bootable HD image (~24 MB).
 #   <chunks-dir>/<name>.json + <chunks-dir>/<sig>.chunk … (only with --chunk)
 #
-# What this script does NOT do:
-#   - It does NOT make the page boot in the browser. The BasiliskII WASM
-#     core compiled by Infinite Mac (which we vendor) is wired through
-#     hundreds of lines of worker glue (EmulatorWorkerApi, video/audio/
-#     input/clipboard/files/disks shared-memory channels, BasiliskIIPrefs.txt
-#     template, device-image header, MAC address generation) that we have
-#     not ported. See LEARNINGS.md (2026-05-08, "BasiliskII WASM init
-#     contract"). Until that port lands, the loader stays in STUB mode.
-#     This script's job is to have the disk ready and waiting so that
-#     when the worker glue lands, the boot disk is one less unknown.
-#
 # Auto-launch: classic Mac OS 7's Finder scans ":System Folder:Startup
 # Items:" on the *boot volume's blessed System Folder* and launches its
 # contents. Because we are modifying the boot disk itself (not a secondary

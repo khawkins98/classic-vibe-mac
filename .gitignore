@@ -98,3 +98,6 @@ tools/m68k-runner/musashi/m68kmake
 tools/m68k-runner/musashi/m68kops.c
 tools/m68k-runner/musashi/m68kops.h
 tools/m68k-runner/musashi/softfloat/*.o
+
+# Boot disk built locally by scripts/build-boot-disk.sh (docs/DEVELOPMENT.md).
+src/web/public/system755-vibe*

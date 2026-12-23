@@ -10,7 +10,7 @@
 #     -DCMAKE_TOOLCHAIN_FILE=/path/to/Retro68-build/toolchain/m68k-apple-macos/cmake/retro68.toolchain.cmake
 #   cmake --build build --parallel
 #
-# Or, using the official Docker image (matches CI exactly):
+# Or, using the official Docker image:
 #
 #   docker run --rm -v "$PWD":/work -w /work ghcr.io/autc04/retro68:latest \
 #     bash -c "cmake -S src/app -B build \
@@ -24,7 +24,7 @@
 # Every app the playground ships now compiles in-browser via wasm-cc1
 # (src/app/wasm-*/). The CMake aggregator is kept as scaffolding for
 # any future host-native build, but the add_subdirectory() list is
-# empty; CI still configures+builds this tree so it doesn't rot.
+# empty and CI doesn't build it.
 
 cmake_minimum_required(VERSION 3.15)
 project(classic_vibe_mac C)

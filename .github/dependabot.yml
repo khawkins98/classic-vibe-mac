@@ -16,6 +16,9 @@ version: 2
 # Dependabot guesses from history and some PRs land as bare "Bump X from…".
 
 updates:
+  # One entry for the whole npm workspace: `/` owns the only lockfile and
+  # Dependabot follows `workspaces` into src/web. A second entry for
+  # /src/web opened overlapping PRs.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -27,26 +30,16 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # Routine minor/patch bumps arrive as one PR per group. Majors still
+    # open individually so a potentially breaking upgrade gets its own review.
     groups:
       dev-deps:
         dependency-type: development
-
-  - package-ecosystem: npm
-    directory: /src/web
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 14
-    commit-message:
-      prefix: chore
-      include: scope
-    groups:
-      # Collapse routine minor/patch bumps (CodeMirror, vite, etc.) into a
-      # single PR instead of one per package. Majors still open individually
-      # so a potentially breaking upgrade gets its own review.
+        update-types:
+          - minor
+          - patch
       web-deps:
+        dependency-type: production
         update-types:
           - minor
           - patch
@@ -66,15 +59,3 @@ updates:
       actions:
         patterns:
           - "*"
-
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 14
-    commit-message:
-      prefix: chore
-      include: scope

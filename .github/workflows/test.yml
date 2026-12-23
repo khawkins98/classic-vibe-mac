@@ -10,10 +10,10 @@ jobs:
     name: unit (host C + JS preprocessor)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
       # The C suite needs nothing but cc; the JS preprocessor.test.mjs
       # invokes `tsc` from the workspace, so we install deps too.
@@ -38,10 +38,10 @@ jobs:
     # toolchain in src/web/public/wasm-cc1/. Cheap (~5s wall on
     # GH runners) — runs every PR.
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
       - name: Install dependencies
         run: npm ci
@@ -52,10 +52,10 @@ jobs:
     name: e2e (playwright)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
       - name: Install dependencies
         run: npm ci
