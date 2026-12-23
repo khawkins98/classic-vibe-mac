@@ -192,13 +192,12 @@ export type EmulatorWorkerMessage =
    */
   | { type: "url_request_data"; bytes: Uint8Array | null }
   /**
-   * Response to a `poll_console` message. Incremental — `bytes` contains
-   * only the data appended to /Shared/__cvm_console.log since the previous
-   * poll's `totalSize`. The main-thread watcher keeps a running offset so
-   * it can decode just the new tail. `totalSize` is the current file size
-   * (so the watcher can detect file truncation / reset). MacRoman bytes.
+   * New cvm_log() output, pushed by the worker as the Mac writes it.
+   * `bytes` is only what was appended to /Shared/__cvm_console.log since
+   * the previous message (MacRoman). `reset` means the file was truncated
+   * (cvm_log_reset()) and `bytes` starts from the top.
    */
-  | { type: "console_data"; bytes: Uint8Array | null; totalSize: number }
+  | { type: "console_data"; bytes: Uint8Array; reset: boolean }
   /**
    * Sent by the worker when BasiliskII calls etherInit().
    * The main thread should call EthernetZoneProvider.connect(macAddress).
@@ -229,12 +228,4 @@ export type EmulatorWorkerRuntimeMessage =
    * `path` must match /Shared/__url-result-<id>.html (validated in worker).
    * `bytes` is the MacRoman-encoded HTML body to write.
    */
-  | { type: "url_result_write"; path: string; bytes: Uint8Array }
-  /**
-   * Ask the worker to read /Shared/__cvm_console.log starting at byte
-   * `fromOffset` and reply with `console_data`. Sent every 1 s by
-   * ConsoleWatcher on the main thread. The incremental contract keeps
-   * the message size proportional to new log volume rather than full
-   * file size.
-   */
-  | { type: "poll_console"; fromOffset: number };
+  | { type: "url_result_write"; path: string; bytes: Uint8Array };

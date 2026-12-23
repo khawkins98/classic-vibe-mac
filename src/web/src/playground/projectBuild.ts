@@ -9,7 +9,12 @@
 
 import type { EditorView } from "@codemirror/view";
 import { getOptLevel } from "../settings";
-import { TOOLCHAIN_VERSION, type SampleProject } from "./types";
+import {
+  SAMPLE_PROJECTS,
+  TOOLCHAIN_VERSION,
+  type SampleProject,
+} from "./types";
+import { bundledAssetProjectId } from "./persistenceCore";
 import type { Diagnostic } from "./preprocessor";
 import { readOrSeedFile } from "./persistence";
 import { consumeFetchMs } from "./fetchStats";
@@ -228,13 +233,14 @@ async function mergeUserForkWithPrecompiledAssets(
 ): Promise<Uint8Array> {
   const assets = proj.precompiledForkAssets ?? [];
   if (assets.length === 0) return userFork;
+  const assetDir = bundledAssetProjectId(proj, SAMPLE_PROJECTS);
   const prebuilt: Uint8Array[] = [];
   for (const path of assets) {
-    const url = `${baseUrl}sample-projects/${proj.id}/${path}`;
+    const url = `${baseUrl}sample-projects/${assetDir}/${path}`;
     const r = await fetch(url);
     if (!r.ok) {
       throw new Error(
-        `precompiledForkAsset ${proj.id}/${path} fetch failed: HTTP ${r.status}`,
+        `precompiledForkAsset ${assetDir}/${path} fetch failed: HTTP ${r.status}`,
       );
     }
     prebuilt.push(new Uint8Array(await r.arrayBuffer()));

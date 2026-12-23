@@ -25,6 +25,7 @@ const {
   readWithRetry,
   seedActionFor,
   resolveResetSource,
+  bundledAssetProjectId,
   migrationActionFor,
   classifyBundledResponse,
 } = await import(url("playground/persistenceCore.ts"));
@@ -229,4 +230,19 @@ test("classifyBundledResponse: other failures are errors", () => {
   for (const status of [0, 403, 500, 502, 503]) {
     assert.equal(classifyBundledResponse({ ok: false, status }), "error", `status ${status}`);
   }
+});
+
+// ── bundled assets of duplicated projects ────────────────────────────
+
+test("bundledAssetProjectId: duplicates use their sample's directory", () => {
+  const sample = { id: "wasm-a", files: ["a.c"], rezFile: null, outputName: "A.bin" };
+  const copy = { ...sample, id: "user-a-1" };
+  assert.equal(bundledAssetProjectId(sample, [sample]), "wasm-a");
+  assert.equal(bundledAssetProjectId({ ...copy, sourceProjectId: "wasm-a" }, [sample]), "wasm-a");
+  assert.equal(bundledAssetProjectId(copy, [sample]), "wasm-a", "legacy duplicate");
+  assert.equal(
+    bundledAssetProjectId({ ...copy, files: ["b.c"] }, [sample]),
+    "user-a-1",
+    "untraceable",
+  );
 });

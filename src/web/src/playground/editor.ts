@@ -48,6 +48,7 @@ import {
   complexityStars,
   findProject,
   getAllProjects,
+  isUserProject,
   type SampleProject,
 } from "./types";
 import {
@@ -59,8 +60,11 @@ import {
   loadProjectFiles,
   isUserFilename,
   writeUserFile,
+  wouldOverwriteEdits,
+  confirmLinkOverwrite,
 } from "./persistence";
 import { resolveResetSource } from "./persistenceCore";
+import { PROJECT_META_FILENAME, serializeProjectMeta } from "./projectMeta";
 import { parseShareUrl, buildShareUrl } from "../shareLink";
 import { getOptLevel, onOptLevelChange } from "../settings";
 import { lintExtensions, clearEditorDiagnostics } from "./error-markers";
@@ -71,6 +75,7 @@ import { mountAsmDriver } from "./asmDriver";
 import { mountBuildActions, type HotLoadCallback } from "./buildActions";
 import {
   createProjectSession,
+  dropSharedContentFromUrl,
   SAVE_DEBOUNCE_MS,
   UI_FILE,
   UI_PROJECT,
@@ -264,7 +269,8 @@ export async function mountPlayground(
   let initialContent = await readOrSeedFile(baseUrl, current.project, filename);
   // Share-URL content seed: if the URL carried `?c=`, override the
   // IDB/seed content with the link's payload and persist it to IDB so
-  // subsequent visits remember the shared edits. Only applies when the
+  // subsequent visits remember the shared edits — asking first if that
+  // would replace edits the user has saved. Only applies when the
   // share target's project + file actually resolved to a real file in
   // this project — otherwise we'd silently discard the user's saved
   // work for an unrelated mismatched link.
@@ -273,8 +279,22 @@ export async function mountPlayground(
     shareTarget.projectId === current.project &&
     shareTarget.filename === filename
   ) {
-    initialContent = shareTarget.content;
-    await session.importSharedFile(initialContent);
+    if (
+      !(await wouldOverwriteEdits(current.project, filename, shareTarget.content)) ||
+      confirmLinkOverwrite(filename, initialProject.label)
+    ) {
+      initialContent = shareTarget.content;
+      await session.importSharedFile(initialContent);
+    } else {
+      // Drop the payload so a reload doesn't ask again; the original
+      // link still works if they change their mind.
+      dropSharedContentFromUrl();
+      setStatus(
+        statusEl,
+        `Kept your saved copy of ${filename}. Open the link again to use the shared version.`,
+        "info",
+      );
+    }
   }
 
   let cursorTimer: ReturnType<typeof setTimeout> | null = null;
@@ -785,6 +805,12 @@ async function downloadProjectAsZip(
   for (const filename of project.files) {
     const content = filename === activeFile ? activeContent : await readOrSeedFile(baseUrl, project.id, filename);
     zip.file(`${project.id}/${filename}`, content);
+  }
+  // A duplicated project exists only in this browser, so describe it in
+  // the archive. File → Open .zip… uses this to recreate it elsewhere.
+  const template = findProject(project.id);
+  if (template && isUserProject(project.id)) {
+    zip.file(`${project.id}/${PROJECT_META_FILENAME}`, serializeProjectMeta(template));
   }
   const blob = await zip.generateAsync({ type: "blob" });
   const url = URL.createObjectURL(blob);

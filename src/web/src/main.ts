@@ -27,7 +27,9 @@ import {
   readFile as persistReadFile,
   readOrSeedFile,
   getUserProjects,
-  saveUserProjects,
+  addUserProject,
+  wouldOverwriteEdits,
+  confirmLinkOverwrite,
   loadProjectFiles,
   writeUserFile,
 } from "./playground/persistence";
@@ -470,6 +472,13 @@ function decodeBase64Url(s: string): string | null {
     return null;
   }
 }
+function clearImportFragment(): void {
+  try {
+    history.replaceState(null, "", location.pathname + location.search);
+  } catch {
+    /* best effort */
+  }
+}
 async function consumeImportSourceFragment(): Promise<boolean> {
   const frag = location.hash.replace(/^#/, "");
   if (!frag.startsWith(IMPORT_FRAGMENT_PREFIX)) return false;
@@ -493,6 +502,13 @@ async function consumeImportSourceFragment(): Promise<boolean> {
   // before mountPlayground runs — the dropdown's `select` element is
   // in the static HTML at the top of this file.
   try {
+    if (
+      (await wouldOverwriteEdits("wasm-hello", "hello.c", source)) &&
+      !confirmLinkOverwrite("hello.c", findProject("wasm-hello")?.label ?? "wasm-hello")
+    ) {
+      clearImportFragment();
+      return false;
+    }
     await persistWriteFile("wasm-hello", "hello.c", source);
     // Mark the IDB as already at the current bundleVersion so the
     // playground's initPersistence smart-migration path doesn't
@@ -507,11 +523,7 @@ async function consumeImportSourceFragment(): Promise<boolean> {
   }
   // Clear the fragment so a reload doesn't re-trigger the handoff and
   // stomp the user's subsequent edits.
-  try {
-    history.replaceState(null, "", location.pathname + location.search);
-  } catch {
-    /* best effort */
-  }
+  clearImportFragment();
   console.info(
     `[cvm] imported ${source.length}-byte source from wasm-retro-cc into wasm-hello/hello.c`,
   );
@@ -717,8 +729,18 @@ function renderFileList(): void {
   filesList.replaceChildren(...items);
 }
 
+/** Mirror the playground's project list and selection. The panel's own
+ *  markup only has the shipped samples, so without the copy a duplicated
+ *  project couldn't be picked here. */
 function syncFilesProjectSelect(): void {
-  if (filesProjectSelect) filesProjectSelect.value = activeProjectId();
+  const source = getProjectDropdown();
+  if (!filesProjectSelect || !source) return;
+  if (filesProjectSelect.options.length !== source.options.length) {
+    filesProjectSelect.replaceChildren(
+      ...Array.from(source.options, (option) => option.cloneNode(true)),
+    );
+  }
+  filesProjectSelect.value = source.value;
 }
 
 if (filesProjectSelect) {
@@ -785,8 +807,7 @@ if (filesList) {
 // editor to the new project.
 //
 // Limitations (filed under #308 for the polish PR):
-//   - No delete affordance yet — clearing IDB or saveUserProjects(list
-//     - one) is the workaround for now.
+//   - No delete affordance yet — clearing IDB is the workaround for now.
 //   - No rename — user picks the label at create time.
 
 function slugifyProjectLabel(label: string): string {
@@ -862,15 +883,9 @@ async function handleDuplicateProject(): Promise<void> {
     // legacy source can't be traced, in which case Reset is disabled.
     sourceProjectId: resolveResetSource(src, SAMPLE_PROJECTS),
   };
-  const list = await getUserProjects();
-  list.push(newProject);
-  await saveUserProjects(list);
-
-  // Update the runtime cache + ping the editor to re-render its
-  // dropdown. The editor listens for this event and re-renders without
-  // re-mounting.
-  setUserProjectsCache(list);
-  window.dispatchEvent(new CustomEvent("cvm:user-projects-changed"));
+  // Persists it, updates the runtime cache and pings the editor to
+  // re-render its dropdown without re-mounting.
+  await addUserProject(newProject);
 
   // Switch the dropdown / editor to the new project. recordRecentProject
   // runs as part of switchProject.
@@ -978,7 +993,10 @@ mountMenubar({
       );
       return;
     }
-    void emulatorHandle.boot(lastBootSpec);
+    // A failed boot already explains itself in the Mac window.
+    emulatorHandle.boot(lastBootSpec).catch((err) => {
+      console.warn("[cvm] Reboot Mac:", err);
+    });
   },
   canRebootEmulator: () => emulatorHandle !== null && lastBootSpec !== null,
   listOpenWindows: () => {

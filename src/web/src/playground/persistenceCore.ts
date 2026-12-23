@@ -177,6 +177,19 @@ export function resolveResetSource(
   return matches.length === 1 ? matches[0]!.id : undefined;
 }
 
+/**
+ * Id of the `sample-projects/<id>/` directory holding this project's
+ * bundled binary assets. A duplicated project has its own id but no
+ * directory of its own, so its assets come from the sample it descends
+ * from.
+ */
+export function bundledAssetProjectId(
+  project: Parameters<typeof resolveResetSource>[0],
+  samples: Parameters<typeof resolveResetSource>[1],
+): string {
+  return resolveResetSource(project, samples) ?? project.id;
+}
+
 // ── Bundle migration: seed-hash decision ───────────────────────────
 
 /**

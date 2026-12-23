@@ -28,6 +28,7 @@ import {
   fileKey,
   BUNDLE_VERSION,
   SAMPLE_PROJECTS,
+  setUserProjectsCache,
   type SampleProject,
 } from "./types";
 import {
@@ -385,10 +386,30 @@ export async function getUserProjects(): Promise<SampleProject[]> {
   return Array.isArray(list) ? list : [];
 }
 
-export async function saveUserProjects(
-  projects: readonly SampleProject[],
-): Promise<void> {
-  await writeUiState(USER_PROJECTS_KEY, [...projects]);
+/**
+ * Add one user project: persist it, refresh the lookup cache and tell the
+ * UI to redraw its project lists. The stored list is read and extended in
+ * one transaction, so a failed read rejects instead of being mistaken for
+ * an empty list and wiping the user's other projects.
+ */
+export async function addUserProject(project: SampleProject): Promise<void> {
+  const extend = (stored: unknown): SampleProject[] => [
+    ...(Array.isArray(stored) ? (stored as SampleProject[]) : []).filter(
+      (p) => p.id !== project.id,
+    ),
+    project,
+  ];
+  const db = await openDb();
+  const list = db
+    ? await runInTransaction(db, STORE_UI, "readwrite", async (ui) => {
+        const next = extend(await reqToPromise<unknown>(ui.get(USER_PROJECTS_KEY)));
+        ui.put(next, USER_PROJECTS_KEY);
+        return next;
+      })
+    : extend(memUi.get(USER_PROJECTS_KEY));
+  memUi.set(USER_PROJECTS_KEY, list);
+  setUserProjectsCache(list);
+  window.dispatchEvent(new CustomEvent("cvm:user-projects-changed"));
 }
 
 /**
@@ -414,6 +435,37 @@ async function readSeedHash(
 ): Promise<ReadResult> {
   return readWithRetry(() =>
     readUiStringResult(SEED_HASH_PREFIX + fileKey(project, filename)),
+  );
+}
+
+/**
+ * Would replacing this file with `incoming` lose something the user wrote?
+ * False when nothing is stored, the stored copy already matches, or it is
+ * still the bundled default we seeded. When we can't tell (no recorded
+ * seed, or a failed read) the answer is true, so callers ask first.
+ */
+export async function wouldOverwriteEdits(
+  project: string,
+  filename: string,
+  incoming: string,
+): Promise<boolean> {
+  // Unreadable files are never written to, so nothing can be lost.
+  if (isUnreadable(project, filename)) return false;
+  const stored = await readWithRetry(() => readFileResult(project, filename));
+  if (stored.status === "absent") return false;
+  if (stored.status === "error") return true;
+  if (stored.content === incoming) return false;
+  const seed = await readSeedHash(project, filename);
+  return !(seed.status === "found" && seed.content === hashString(stored.content));
+}
+
+/** Ask before a link replaces the user's saved copy of a file. */
+export function confirmLinkOverwrite(filename: string, projectLabel: string): boolean {
+  return window.confirm(
+    `This link contains its own version of ${filename} (${projectLabel}), ` +
+      `and you have saved edits to that file.\n\n` +
+      `Replace your saved copy with the version from the link?\n\n` +
+      `Cancel keeps your copy.`,
   );
 }
 

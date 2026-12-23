@@ -4,7 +4,8 @@
  */
 
 import type { EditorView } from "@codemirror/view";
-import { findProject, type SampleProject } from "./types";
+import { SAMPLE_PROJECTS, findProject, type SampleProject } from "./types";
+import { bundledAssetProjectId } from "./persistenceCore";
 import { loadBuildPipeline, runBuild } from "./projectBuild";
 import { formatBytes, setStatus } from "./playgroundShell";
 import { dispatchBuildPhase } from "./buildProgressWindow";
@@ -204,13 +205,14 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       // and `.bin` is the host-filesystem-format marker; classic Mac
       // doesn't see either). The app opens it via `OpenResFile("Icons")`.
       const extraFiles: ExtraFile[] = [];
+      const assetDir = bundledAssetProjectId(proj, SAMPLE_PROJECTS);
       for (const assetPath of proj.binaryAssets ?? []) {
         const r = await fetch(
-          `${baseUrl}sample-projects/${proj.id}/${assetPath}`,
+          `${baseUrl}sample-projects/${assetDir}/${assetPath}`,
         );
         if (!r.ok) {
           throw new Error(
-            `${proj.id}/${assetPath} fetch failed: HTTP ${r.status}`,
+            `${assetDir}/${assetPath} fetch failed: HTTP ${r.status}`,
           );
         }
         const bytes = new Uint8Array(await r.arrayBuffer());

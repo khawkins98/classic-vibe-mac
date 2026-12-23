@@ -1,29 +1,20 @@
 /**
- * console-watcher.ts — poll the Mac-side cvm_log() output and surface
- * new lines in the Output panel's "Console" tab.
+ * console-watcher.ts — show the Mac-side cvm_log() output in the Output
+ * panel's "Console" tab.
  *
- * Architecture (mirrors drawing-watcher.ts):
- *   - Runs on the **main thread**. Every 1 second, posts `poll_console`
- *     with the running byte offset; worker reads /Shared/__cvm_console.log
- *     from that offset and replies with `console_data` carrying only
- *     the new tail bytes + the current file size.
- *   - Decodes the new bytes as MacRoman → UTF-8 (Pascal strings from
- *     the Mac side are MacRoman). Splits on \n and appends each line
- *     to the Console pane's <pre> with a monotonic timestamp.
- *   - Survives file truncation: if `totalSize < lastOffset`, the user
- *     called cvm_log_reset(); the watcher resets its UI and offset.
+ * The worker pushes `console_data` whenever /Shared/__cvm_console.log
+ * grows, carrying only the new bytes (it can't be polled: the running
+ * emulator never gets round to reading its messages — see
+ * pushConsoleOutput in emulator-worker.ts). Here we decode MacRoman, split
+ * into lines and append them with a timestamp. `reset` means the app
+ * called cvm_log_reset(), so the pane is cleared first.
  *
  * The Console pane DOM lives in idePanes.ts (`#cvm-output-console`).
  * If the element isn't present (older HTML, headless test) the
  * watcher is a silent no-op.
- *
- * Worker message protocol:
- *   main → worker: { type: "poll_console"; fromOffset }
- *   worker → main: { type: "console_data"; bytes: Uint8Array | null; totalSize }
- *   (types declared in emulator-worker-types.ts)
  */
 
-import { createPollingWatcher } from "./pollingWatcher";
+import type { EmulatorWorkerMessage } from "./emulator-worker-types";
 
 // MacRoman → Unicode for high-byte chars users are most likely to hit
 // in log lines (typographic dashes, smart quotes, ellipsis, ™/®/©).
@@ -47,16 +38,7 @@ function macRomanToString(bytes: Uint8Array): string {
   return out;
 }
 
-export interface ConsoleWatcherConfig {
-  /** The BasiliskII worker (already running). */
-  worker: Worker;
-  /** Poll interval in ms. Default: 1000. */
-  intervalMs?: number;
-}
-
-let lastOffset = 0;
-let partialLine = ""; // chunk that didn't end on \n — carry into next poll
-let started = false;
+let partialLine = ""; // text that didn't end on \n — carry into the next message
 
 function timestamp(): string {
   const d = new Date();
@@ -202,10 +184,8 @@ function markConsoleTabUnread(): void {
   tab.classList.add("cvm-output__tab--unread");
 }
 
-function ingest(bytes: Uint8Array, totalSize: number): void {
-  // Detect truncation / reset.
-  if (totalSize < lastOffset) {
-    lastOffset = 0;
+function ingest(bytes: Uint8Array, reset: boolean): void {
+  if (reset) {
     partialLine = "";
     const pre = getPre();
     if (pre) pre.textContent = "";
@@ -220,38 +200,23 @@ function ingest(bytes: Uint8Array, totalSize: number): void {
   for (const line of lines) {
     appendLine(line);
   }
-  lastOffset = totalSize;
 }
 
-/** Start polling. Called once from emulator-loader after the worker boots. */
-export function startConsoleWatcher(cfg: ConsoleWatcherConfig): void {
-  if (started) return;
-  started = true;
-
-  // Wire up the filter input. Lazy because the Output pane DOM may
-  // still be building when this fires — wireFilterInput tolerates
-  // missing input and re-runs on first user interaction implicitly
-  // via the per-line code path.
+/**
+ * Show `worker`'s console output. Called by emulator-loader on every boot,
+ * since each reboot is a new worker. Lines already in the pane are kept.
+ * Returns a stop function for when the worker is torn down.
+ */
+export function startConsoleWatcher(worker: Worker): () => void {
+  partialLine = "";
+  // Lazy because the Output pane DOM may still be building at page load.
   wireFilterInput();
 
-  // The empty-state hint card handles the "no output yet" UX in the
-  // pane background; no startup banner line needed any more (it just
-  // duplicated information the hint already shows). The hint hides
-  // automatically on first real log line via hideHintIfPresent().
-
-  createPollingWatcher<{ type: "console_data"; bytes: Uint8Array | null; totalSize: number }>({
-    worker: cfg.worker,
-    intervalMs: cfg.intervalMs ?? 1000,
-    // Carries the running offset so the worker ships only new bytes.
-    buildPollMessage: () => ({ type: "poll_console", fromOffset: lastOffset }),
-    replyType: "console_data",
-    onReply: ({ bytes, totalSize }) => {
-      const size = totalSize ?? 0;
-      if (bytes) ingest(bytes, size);
-      else if (size < lastOffset) {
-        // Empty bytes + smaller size = truncation only (no new bytes yet).
-        ingest(new Uint8Array(), size);
-      }
-    },
-  });
+  const onMessage = (event: MessageEvent<EmulatorWorkerMessage>): void => {
+    if (event.data?.type === "console_data") {
+      ingest(event.data.bytes, event.data.reset);
+    }
+  };
+  worker.addEventListener("message", onMessage);
+  return () => worker.removeEventListener("message", onMessage);
 }

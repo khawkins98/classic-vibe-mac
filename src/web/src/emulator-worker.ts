@@ -435,36 +435,42 @@ self.addEventListener("message", (ev: MessageEvent) => {
         console.warn("[worker] url_result_write failed:", err);
       }
     }
-  } else if (data?.type === "poll_console") {
-    // Read /Shared/__cvm_console.log incrementally — return only bytes
-    // appended since the watcher's last-known offset. Lets the Debug
-    // Console pane update in near-real-time as the Mac app emits log
-    // lines via cvm_log(), without re-shipping the whole file.
-    const consolePath = "/Shared/__cvm_console.log";
-    const fromOffset = Math.max(0, data.fromOffset | 0);
-    if (sharedReady && activeFs && activeFs.analyzePath(consolePath).exists) {
-      try {
-        const all: Uint8Array = activeFs.readFile(consolePath, { encoding: "binary" });
-        // If the file shrank, the user likely called cvm_log_reset() — the
-        // watcher detects totalSize < its lastOffset and resets its UI.
-        if (fromOffset >= all.length) {
-          self.postMessage({ type: "console_data", bytes: null, totalSize: all.length });
-        } else {
-          const slice = all.slice(fromOffset);
-          const copy = new Uint8Array(slice);
-          self.postMessage(
-            { type: "console_data", bytes: copy, totalSize: all.length },
-            [copy.buffer],
-          );
-        }
-      } catch {
-        self.postMessage({ type: "console_data", bytes: null, totalSize: 0 });
-      }
-    } else {
-      self.postMessage({ type: "console_data", bytes: null, totalSize: 0 });
-    }
   }
 });
+
+// ── Console output: pushed, not polled ───────────────────────────────
+//
+// Once BasiliskII's main loop starts it never returns to the worker's
+// event loop, so messages posted *to* the worker sit unread until it
+// exits. Posting *from* the worker still works, so the emulator callbacks
+// that run every frame check the cvm_log() file and push what's new.
+const CONSOLE_LOG_PATH = "/Shared/__cvm_console.log";
+const CONSOLE_CHECK_MS = 500;
+let consoleOffset = 0;
+let nextConsoleCheck = 0;
+
+function pushConsoleOutput(): void {
+  const now = performance.now();
+  if (now < nextConsoleCheck || !activeFs) return;
+  nextConsoleCheck = now + CONSOLE_CHECK_MS;
+  try {
+    const totalSize: number = activeFs.analyzePath(CONSOLE_LOG_PATH).exists
+      ? activeFs.stat(CONSOLE_LOG_PATH).size
+      : 0;
+    if (totalSize === consoleOffset) return;
+    // A shorter file means cvm_log_reset(): start again from the top. The
+    // main thread sees `reset` and clears the pane.
+    const reset = totalSize < consoleOffset;
+    const all: Uint8Array = totalSize > 0
+      ? activeFs.readFile(CONSOLE_LOG_PATH, { encoding: "binary" })
+      : new Uint8Array();
+    const bytes = new Uint8Array(all.slice(reset ? 0 : consoleOffset));
+    consoleOffset = all.length;
+    self.postMessage({ type: "console_data", bytes, reset }, [bytes.buffer]);
+  } catch {
+    // The Mac may be mid-write; the next check picks it up.
+  }
+}
 
 // ── Lock helpers (cyclical lock on inputBuffer[0]) ───────────────────
 
@@ -683,6 +689,10 @@ async function start(msg: EmulatorWorkerStartMessage): Promise<void> {
           if (FS.analyzePath(path).exists) FS.unlink(path);
           FS.createDataFile("/Shared", f.name, f.bytes, true, true, true);
         }
+        // cvm_log() appends to this file. It must exist before the Mac boots:
+        // files created from the Mac side aren't reliably visible there yet
+        // when the first line is written.
+        FS.createDataFile("/Shared", "__cvm_console.log", new Uint8Array(), true, true, true);
         // Materialize the prefs file + ROM into the Emscripten FS so the
         // BasiliskII binary can find them at startup. Args are `--config prefs`.
         FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, true, true);
@@ -757,6 +767,7 @@ async function start(msg: EmulatorWorkerStartMessage): Promise<void> {
 
     blit(bufPtr: number, bufSize: number, rect?: EmulatorWorkerVideoBlitRect) {
       this.#lastBlitFrameId++;
+      pushConsoleOutput();
       if (bufPtr) {
         const HEAPU8: Uint8Array | undefined = (moduleOverrides as any).HEAPU8;
         if (!HEAPU8) return;
@@ -810,6 +821,7 @@ async function start(msg: EmulatorWorkerStartMessage): Promise<void> {
       }
     }
     idleWait(): boolean {
+      pushConsoleOutput();
       this.#waitWhilePaused();
       if (this.#lastIdleFrameId === this.#lastBlitFrameId) return false;
       this.#lastIdleFrameId = this.#lastBlitFrameId;
