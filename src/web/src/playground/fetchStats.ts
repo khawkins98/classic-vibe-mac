@@ -8,7 +8,7 @@
 // Each call site wraps its fetch/import in `await timeFetch("label", () => ...)`
 // and the elapsed wall-time is added to a module-scoped counter.
 // `consumeFetchMs()` reads the counter and resets it — meant to be
-// called once per build by the stats accumulator in editor.ts.
+// called once per build by the stats accumulator in projectBuild.ts.
 
 let totalFetchMs = 0;
 let inflightCount = 0;

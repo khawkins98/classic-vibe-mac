@@ -208,7 +208,7 @@ For a resource-only edit the warm round trip was measured at
 **~820 ms**; first click after page load is ~1.5 s (WASM-Rez
 instantiation + RIncludes parse). When C changed too, expect the
 ~1.5 s warm figure in the next section. An unchanged C source set
-skips the compile entirely: `editor.ts` keeps an in-memory cache
+skips the compile entirely: `projectBuild.ts` keeps an in-memory cache
 (`cBuildCache`) keyed on a SHA-256 of the sources + optimisation
 level, which is where the `[cvm-stats]` "cache hits" come from.
 

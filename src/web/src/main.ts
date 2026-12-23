@@ -153,7 +153,7 @@ root.innerHTML = /* html */ `
 // exist by the time the subsequent document.getElementById queries run.
 const idePanes = mountIdePanes();
 
-// Wire the Mac OS 8-style build progress window. editor.ts dispatches
+// Wire the Mac OS 8-style build progress window. buildActions.ts dispatches
 // `cvm:build-phase` events; this listener owns the WinBox lifecycle.
 installBuildProgressWindow();
 

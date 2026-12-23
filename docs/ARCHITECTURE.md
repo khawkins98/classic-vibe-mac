@@ -339,7 +339,7 @@ cc1 → as → ld → Elf2Mac just produced in memory. For large
 third-party apps that ship their own precompiled resource bundle
 alongside the user's editable `.r`, a `SAMPLE_PROJECTS` entry can
 declare a `precompiledForkAssets` list. The pipeline
-(`runBuildMixedCAndR` in `editor.ts`):
+(`runBuildMixedCAndR` in `projectBuild.ts`):
 
 ```
    user .r -> wasm-rez --+

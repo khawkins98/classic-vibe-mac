@@ -288,7 +288,7 @@ function syncFetchingPhase(): void {
       fetching.startMs = now;
       // The Compiling line, if any, is still "pending" until fetches
       // quiesce — but if Compiling is already marked active by
-      // editor.ts firing its phase dispatch, demote it back to pending
+      // buildActions.ts firing its phase dispatch, demote it back to pending
       // until fetching finishes so the UI shows them sequentially.
       if (compiling?.status === "active") {
         compiling.status = "pending";
@@ -456,7 +456,7 @@ export function installBuildProgressWindow(): void {
   }) as EventListener);
 }
 
-/** Helper for editor.ts to fire a phase event with minimal ceremony. */
+/** Helper for buildActions.ts to fire a phase event with minimal ceremony. */
 export function dispatchBuildPhase(detail: BuildPhaseEvent): void {
   window.dispatchEvent(new CustomEvent("cvm:build-phase", { detail }));
 }

@@ -5,7 +5,7 @@
  * Callers:
  *   - build.ts `spliceResourceFork` — folds the user's wasm-rez fork
  *     onto the Elf2Mac-built fork (CODE / RELA / SIZE) on every build.
- *   - editor.ts `mergeUserForkWithPrecompiledAssets` — folds a
+ *   - projectBuild.ts `mergeUserForkWithPrecompiledAssets` — folds a
  *     project's precompiledForkAssets under the user's fork.
  *   - scripts/splice-bin.mjs — offline reproducer of the build.ts
  *     splice.

@@ -4,7 +4,7 @@
  * Everything the playground needs only once the user actually builds
  * (Build / Build & Run / Show Assembly): the C toolchain driver, the
  * Rez preprocessor + compiler, the resource-fork splicers and the HFS
- * patcher. editor.ts pulls this in via `loadBuildPipeline()` (a dynamic
+ * patcher. projectBuild.ts pulls this in via `loadBuildPipeline()` (a dynamic
  * `import()`), so Vite emits it as a separate chunk that stays off the
  * initial page-load critical path. None of these modules have
  * import-time side effects, so deferring them is behaviour-neutral.

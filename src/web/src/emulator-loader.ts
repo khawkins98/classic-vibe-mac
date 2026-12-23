@@ -183,7 +183,7 @@ export function startEmulator(
 
   // Deferred-boot UX (#276 Phase 2): paint a "Pick a project and Build &
   // Run" placeholder in the canvas pane and wait. boot() called below
-  // from editor.ts's hotLoad callback (Build & Run) drives the actual
+  // from buildActions.ts's hotLoad callback (Build & Run) drives the actual
   // boot. Previously this line called startSession() unconditionally.
   // hasBooted tracks whether boot() has been invoked so the first call
   // can skip disposeSession() (no session to dispose).
