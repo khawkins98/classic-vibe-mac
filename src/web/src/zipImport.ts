@@ -7,13 +7,19 @@
  *
  *   - Walk every entry in the zip.
  *   - Detect the `<projectId>/<filename>` prefix.
- *   - Restore starter files or register valid New file names in bundled projects.
+ *   - Restore starter files or register valid New file names in projects
+ *     this browser already has (samples and duplicates).
+ *   - Recreate a duplicated project it doesn't have, from the
+ *     `cvm-project.json` description the export includes.
  *
  * After import, the caller (main.ts) switches to the imported project so
  * the new content is visible. We deliberately do not REPLACE files that
  * aren't in the zip — only files present in the zip get overwritten. This
  * matches how IDE project imports usually behave (a partial export is
  * still a useful overlay).
+ *
+ * If a file in the zip would replace edits the user has saved, we ask
+ * first; Cancel leaves the whole project alone.
  *
  * Unknown / extraneous entries (e.g. a README.md added by the user, or
  * entries from a different project) are logged and skipped, never
@@ -27,8 +33,15 @@ import type JSZip from "jszip";
 async function loadJSZip(): Promise<typeof JSZip> {
   return (await import("jszip")).default;
 }
-import { SAMPLE_PROJECTS, type SampleProject } from "./playground/types";
-import { isUserFilename, writeFile, writeUserFile } from "./playground/persistence";
+import { SAMPLE_PROJECTS, findProject, type SampleProject } from "./playground/types";
+import {
+  addUserProject,
+  isUserFilename,
+  writeFile,
+  wouldOverwriteEdits,
+  writeUserFile,
+} from "./playground/persistence";
+import { PROJECT_META_FILENAME, parseProjectMeta } from "./playground/projectMeta";
 
 export interface ImportResult {
   ok: boolean;
@@ -108,17 +121,50 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
     return result;
   }
 
-  // For each project in the zip, validate against SAMPLE_PROJECTS and import.
-  for (const [projectId, files] of byProject) {
-    const project = SAMPLE_PROJECTS.find((p) => p.id === projectId);
+  // For each project in the zip, find (or recreate) it and import.
+  for (const [projectId, entries] of byProject) {
+    const meta = entries.find((e) => e.filename === PROJECT_META_FILENAME);
+    const files = entries.filter((e) => e !== meta);
+    let project = findProject(projectId);
+    const recreate = !project;
     if (!project) {
-      result.errors.push(
-        `Skipped unknown project "${projectId}" — not in SAMPLE_PROJECTS. ` +
-          `Multi-file scaffold projects come with cv-mac #100.`,
-      );
-      for (const f of files) result.filesSkipped.push(`${projectId}/${f.filename}`);
-      continue;
+      try {
+        if (!meta) {
+          throw new Error(
+            "it isn't in this browser, and the .zip doesn't describe it " +
+              "(older exports of duplicated projects don't)",
+          );
+        }
+        project = parseProjectMeta(await meta.entry.async("string"), projectId, SAMPLE_PROJECTS);
+        const absent = project.files.filter((f) => !files.some((e) => e.filename === f));
+        if (absent.length > 0) throw new Error(`the .zip is missing ${absent.join(", ")}`);
+      } catch (e) {
+        result.errors.push(
+          `Skipped project "${projectId}" — ${(e as Error).message ?? e}.`,
+        );
+        for (const f of files) result.filesSkipped.push(`${projectId}/${f.filename}`);
+        continue;
+      }
     }
+    if (!recreate) {
+      const replaced: string[] = [];
+      for (const { filename, entry } of files) {
+        if (!project.files.includes(filename) && !isUserFilename(filename)) continue;
+        let content: string;
+        try {
+          content = await entry.async("string");
+        } catch {
+          continue; // damaged entry: nothing to write, and reported below
+        }
+        if (await wouldOverwriteEdits(project.id, filename, content)) replaced.push(filename);
+      }
+      if (replaced.length > 0 && !confirmZipOverwrite(replaced, project.label)) {
+        result.filesSkipped.push(...files.map((f) => `${projectId}/${f.filename}`));
+        continue;
+      }
+    }
+    const importedBefore = result.filesImported.length;
+    let writeFailed = false;
     for (const { filename, entry } of files) {
       const starter = project.files.includes(filename);
       if (!starter && !isUserFilename(filename)) {
@@ -138,16 +184,38 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
         result.projectId = project.id;
         result.filesImported.push(`${project.id}/${filename}`);
       } catch (e) {
+        writeFailed = true;
         result.errors.push(
           `Failed to write ${project.id}/${filename}: ${(e as Error).message ?? e}`,
         );
         result.filesSkipped.push(`${project.id}/${filename}`);
       }
     }
+    if (recreate) {
+      // List the project only once its files are in place, so a failed
+      // import can't leave a broken entry in the project menu.
+      try {
+        if (writeFailed) throw new Error("some files couldn't be saved");
+        await addUserProject(project);
+      } catch (e) {
+        result.errors.push(`Couldn't add project "${project.label}": ${(e as Error).message ?? e}`);
+        result.filesSkipped.push(...result.filesImported.splice(importedBefore));
+        if (result.projectId === project.id) result.projectId = null;
+      }
+    }
   }
 
   result.ok = result.filesImported.length > 0;
   return result;
+}
+
+function confirmZipOverwrite(filenames: string[], projectLabel: string): boolean {
+  return window.confirm(
+    `You already have "${projectLabel}", and this .zip has different versions of files you've edited:\n\n` +
+      `${filenames.join("\n")}\n\n` +
+      `Replace your saved copies with the versions from the .zip?\n\n` +
+      `Cancel keeps yours. To keep both: cancel, open "${projectLabel}", choose File → Duplicate as new project…, then open the .zip again.`,
+  );
 }
 
 /** Trigger an `<input type="file">` and resolve to the chosen File (or null). */

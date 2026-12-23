@@ -1,4 +1,8 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import { buildAndRun, installFakeEmulator } from "./fakeEmulator";
+
+// Cold toolchain start-up is slow on a busy machine.
+test.describe.configure({ timeout: 90_000 });
 
 /**
  * Sleep-when-hidden behavior test.
@@ -20,11 +24,8 @@ import { test, expect } from "@playwright/test";
  * IS observably calling Atomics.store(pauseFlag, 0, 1) once we see the
  * cvm-paused class.
  *
- * Boot dependencies: the emulator may or may not be booted by the time we
- * check (depends on CI disk-image availability). The visibility handler is
- * armed only AFTER `emulator_ready` — so we skip the test cleanly if the
- * loader didn't reach the running phase. The chrome and the checkbox work
- * regardless of whether the emulator booted.
+ * The visibility handler is armed only after `emulator_ready`, so the pause
+ * tests boot against the fake emulator worker (see fakeEmulator.ts).
  */
 
 const FORCE_VISIBILITY = (state: "visible" | "hidden") => {
@@ -40,6 +41,13 @@ const FORCE_VISIBILITY = (state: "visible" | "hidden") => {
   });
   document.dispatchEvent(new Event("visibilitychange"));
 };
+
+async function bootFakeMac(page: Page): Promise<void> {
+  await installFakeEmulator(page);
+  await page.goto("/");
+  await buildAndRun(page);
+  await expect(page.locator("#cvm-pg-status")).toContainText("Done in", { timeout: 60_000 });
+}
 
 test.describe("sleep-when-hidden", () => {
   test("settings checkbox is on by default and persists", async ({ page }) => {
@@ -74,47 +82,8 @@ test.describe("sleep-when-hidden", () => {
   });
 
   test("hiding the page sets paused state when setting is ON", async ({ page }) => {
-    await page.goto("/");
-
-    // Make sure the setting is ON (the default, but be explicit so the
-    // test is independent of test-ordering / test-isolation quirks).
-    await page.evaluate(() => {
-      localStorage.setItem("cvm.pauseWhenHidden", "true");
-    });
-    await page.reload();
-
-    // Wait for the loader to either start the emulator OR drop into stub.
-    // The visibility handler is only armed after emulator_ready; in stub
-    // mode (no SAB / no boot disk), we still want the checkbox to work
-    // but the body class will never flip. We detect which branch we're in.
-    const phase = await page.evaluate(async () => {
-      // Give the loader a beat to reach a terminal state. We don't have a
-      // hook for "done", so just poll for any terminal-or-paused state.
-      // `.loader--waiting` is the post-#276 deferred-boot resting state
-      // (Mac canvas shows "Pick a project and Build & Run" placeholder);
-      // we treat it the same as "stub" — emulator never armed so the
-      // pause behaviour can't be verified, skip the assertion.
-      const start = Date.now();
-      while (Date.now() - start < 30_000) {
-        const canvas = document.querySelector("#emulator-canvas");
-        const stub = document.querySelector(".loader--stub");
-        const waiting = document.querySelector(".loader--waiting");
-        const error = document.querySelector(".loader--error");
-        if (canvas || stub || waiting || error) {
-          return canvas ? "canvas" : stub ? "stub" : waiting ? "waiting" : "error";
-        }
-        await new Promise((r) => setTimeout(r, 250));
-      }
-      return "timeout";
-    });
-
-    if (phase !== "canvas") {
-      test.skip(
-        true,
-        `emulator did not reach running phase (got ${phase}); pause-state can only be verified once armed`,
-      );
-      return;
-    }
+    await page.addInitScript(() => localStorage.setItem("cvm.pauseWhenHidden", "true"));
+    await bootFakeMac(page);
 
     // Hide the page — should pause.
     await page.evaluate(FORCE_VISIBILITY, "hidden" as const);
@@ -128,34 +97,12 @@ test.describe("sleep-when-hidden", () => {
   });
 
   test("hiding the page does NOT pause when setting is OFF", async ({ page }) => {
-    await page.goto("/");
-    await page.evaluate(() => {
-      localStorage.setItem("cvm.pauseWhenHidden", "false");
-    });
-    await page.reload();
-
-    // Same phase-gate as above (incl. post-#276 deferred-boot waiting).
-    const phase = await page.evaluate(async () => {
-      const start = Date.now();
-      while (Date.now() - start < 30_000) {
-        if (document.querySelector("#emulator-canvas")) return "canvas";
-        if (document.querySelector(".loader--stub")) return "stub";
-        if (document.querySelector(".loader--waiting")) return "waiting";
-        if (document.querySelector(".loader--error")) return "error";
-        await new Promise((r) => setTimeout(r, 250));
-      }
-      return "timeout";
-    });
-    if (phase !== "canvas") {
-      test.skip(true, `emulator did not reach running phase (got ${phase})`);
-      return;
-    }
+    await page.addInitScript(() => localStorage.setItem("cvm.pauseWhenHidden", "false"));
+    await bootFakeMac(page);
 
     await page.evaluate(FORCE_VISIBILITY, "hidden" as const);
     // Body class should NOT flip even though we went hidden — setting is OFF.
     await page.waitForTimeout(200);
     await expect(page.locator("body")).not.toHaveClass(/cvm-paused/);
-
-    await page.evaluate(FORCE_VISIBILITY, "visible" as const);
   });
 });

@@ -26,8 +26,6 @@ const STORAGE_KEY = "cvm.buildExplainerSeen";
 export interface BuildExplainContext {
   /** Human-readable app name, e.g. "MacWeather". */
   appName: string;
-  /** The .r file that was compiled, e.g. "macweather.r". */
-  rezFile: string;
   /** Total Build & Run duration in milliseconds. */
   totalMs: number;
   /** Volume name used on the disk image, typically "Apps". */
@@ -74,16 +72,13 @@ function renderExplainerHtml(ctx: BuildExplainContext): string {
         ${ctx.totalMs.toFixed(0)} ms.
       </p>
       <p>
-        Here's what happened when you edited
-        <code>${escapeHtml(ctx.rezFile)}</code> and clicked
-        <em>Build &amp; Run</em>:
+        Here's what happened when you clicked <em>Build &amp; Run</em>:
       </p>
       <ol class="cvm-explainer__steps">
         <li>
-          <strong>We compiled &ldquo;${escapeHtml(ctx.rezFile)}&rdquo; into a resource fork</strong>
-          &mdash; the part of a classic Mac binary that holds menus,
-          windows, strings, and icons. This step ran entirely in your
-          browser using WASM-Rez; no server was involved.
+          <strong>We compiled your project into a Mac app</strong>
+          &mdash; code, plus any menus, windows and icons it defines.
+          This step ran entirely in your browser; no server was involved.
         </li>
         <li>
           <strong>We packed it into a 1.44 MB HFS disk image</strong>
@@ -110,7 +105,7 @@ function renderExplainerHtml(ctx: BuildExplainContext): string {
         <button type="button"
                 class="cvm-pg-button"
                 data-action="show-mac">
-          Show me the Mac &uarr;
+          Show me the Mac
         </button>
       </div>
     </div>

@@ -100,8 +100,7 @@ function filesHtml(): string {
           Open project…
         </button>
         <p class="cvm-files__hint">
-          Multi-file projects + .zip import coming with
-          <a href="https://github.com/khawkins98/classic-vibe-mac/issues/100">#100</a>.
+          Also opens a <strong>.zip</strong> you downloaded from here.
         </p>
       </div>
     </div>
@@ -195,9 +194,9 @@ function outputHtml(): string {
            aria-label="Console"
            hidden>
         <!-- Live tail of /Shared/__cvm_console.log. The Mac app calls
-             cvm_log() from <cvm_log.h> to append lines; console-watcher
-             polls the file via the emulator worker and surfaces the
-             new tail here every ~1s. -->
+             cvm_log() from <cvm_log.h> to append lines; the
+             emulator worker pushes new lines and console-watcher
+             shows them here. -->
         <div class="cvm-output__console-tools">
           <input
             type="text"

@@ -74,9 +74,9 @@ warm boot disk and finish in ~1 second. Per-project file persistence
   constants between the UI thread and the worker.
 - `src/emulator-input.ts` — pointer + keyboard capture; writes to the
   worker's shared input ring.
-- `src/console-watcher.ts` / `src/pollingWatcher.ts` /
-  `src/shared-poller.ts` — polled extfs-file watchers that surface
-  Mac-side `cvm_log()` output in the Output panel's Console tab.
+- `src/console-watcher.ts` — shows Mac-side `cvm_log()` output, pushed
+  by the worker, in the Output panel's Console tab.
+- `src/chunk-fetch.ts` — loads one block of the boot disk, with retries.
 - `src/ethernet.ts` / `src/ethernet-provider.ts` — opt-in AppleTalk
   zone networking via the `?zone=` URL flow.
 - `src/playground/` — in-page editor + persistence + build pipeline:

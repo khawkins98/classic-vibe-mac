@@ -17,7 +17,7 @@
  *   - the palette DOM (status, meter, mount, stderr-details)
  *   - the read-only m68k CodeMirror view inside that mount
  *
- * editor.ts owns the *compile pipeline* — `runAsmCompile`, the
+ * asmDriver.ts owns the *compile pipeline* — `runAsmCompile`, the
  * sequence guard, the debounced `scheduleAsmCompile`, sibling-file
  * fetching for `#include "x.h"` resolution. It pushes results into
  * this palette via the setter functions exported below; the setters
@@ -25,7 +25,7 @@
  * gating works (no work happens until the palette is open).
  *
  * The palette emits an open notification (`onAsmPaletteOpen`) so
- * editor.ts can fire an immediate (no-debounce) compile on first
+ * asmDriver.ts can fire an immediate (no-debounce) compile on first
  * open — same UX the old `<details>` toggle handler had.
  */
 
@@ -58,7 +58,7 @@ export function isAsmPaletteOpen(): boolean {
 }
 
 /**
- * Subscribe to "the palette just opened" events. Used by editor.ts to
+ * Subscribe to "the palette just opened" events. Used by asmDriver.ts to
  * kick off an immediate compile on first open (subsequent opens reuse
  * the still-current content from the last compile, no work needed
  * unless source has since changed — which `scheduleAsmCompile`'s
@@ -159,7 +159,7 @@ export function openAsmPalette(): void {
   // Meter (the "123ms · 47L" suffix) lives in the title bar via
   // setTitle — there's no chrome on a WinBox to host a permanent
   // <span> outside the body. We carry an off-DOM <span> so the
-  // existing editor.ts code (`setAsmMeter(text)`) can keep writing
+  // existing asmDriver.ts code (`setAsmMeter(text)`) can keep writing
   // to a stable element; we mirror its content into the WinBox
   // title on each update.
   const meterEl = document.createElement("span");
@@ -215,7 +215,7 @@ export function setAsmStatus(
 /**
  * Update the title-bar meter ("123ms · 47L" or "compiling…" or
  * "error"). Reflected into the WinBox title since that's the visible
- * surface; the off-DOM `<span>` is kept so editor.ts can read back
+ * surface; the off-DOM `<span>` is kept so asmDriver.ts can read back
  * what was last set if it needs to.
  */
 export function setAsmMeter(text: string): void {

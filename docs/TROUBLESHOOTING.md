@@ -7,7 +7,7 @@ Cross-links: [`HANDBOOK.md`](./HANDBOOK.md) (end-user manual for the
 playground — every button, every shortcut, where files live),
 [`DEVELOPMENT.md`](./DEVELOPMENT.md) (iteration loops),
 [`LEARNINGS.md`](../LEARNINGS.md) (running gotchas log),
-[`README.md`](../README.md#try-it) (Try it),
+[`README.md`](../README.md#try-it) (first run),
 [`DEBUGGING-VENDORED-APPS.md`](./DEBUGGING-VENDORED-APPS.md) (when
 a vendored period app fails silently — instrumentation recipes +
 offline splice repro).

@@ -49,6 +49,8 @@
  * BasiliskII.wasm is GPL-2.0; see src/web/public/emulator/NOTICE.
  */
 
+import { fetchChunk } from "./chunk-fetch";
+import { consoleTail } from "./consoleTail";
 import {
   InputBufferAddresses,
   LockStates,
@@ -135,21 +137,16 @@ class ChunkedDisk {
     const sig = this.#spec.chunks[idx];
     if (!sig) return new Uint8Array(CHUNK_SIZE);
     const url = `${this.#spec.baseUrl}/${sig}.chunk#${idx}`;
-    const xhr = new XMLHttpRequest();
-    xhr.responseType = "arraybuffer";
-    xhr.open("GET", url, false);
+    let chunk: Uint8Array;
     try {
-      xhr.send();
-    } catch (e) {
-      console.warn(`[worker] chunk fetch failed: ${url}`, e);
-      return new Uint8Array(CHUNK_SIZE);
-    }
-    if (xhr.status !== 200) {
-      console.warn(`[worker] chunk HTTP ${xhr.status}: ${url}`);
-      return new Uint8Array(CHUNK_SIZE);
+      chunk = fetchChunk(url);
+    } catch (err) {
+      // Report it here too: what happens to an exception thrown through the
+      // Wasm core depends on where it was called from.
+      self.postMessage({ type: "emulator_error", error: (err as Error).message });
+      throw err;
     }
     this.#onChunkLoad?.(idx);
-    let chunk = new Uint8Array(xhr.response as ArrayBuffer);
     if (chunk.length < CHUNK_SIZE) {
       const padded = new Uint8Array(CHUNK_SIZE);
       padded.set(chunk);
@@ -393,7 +390,6 @@ function buildPrefs(opts: {
 // ── Worker message handler ───────────────────────────────────────────
 
 let started = false;
-let sharedReady = false;
 let activeFs: any = null;
 
 self.addEventListener("message", (ev: MessageEvent) => {
@@ -407,64 +403,43 @@ self.addEventListener("message", (ev: MessageEvent) => {
         error: err instanceof Error ? err.message : String(err),
       });
     });
-  } else if (data?.type === "poll_url_request") {
-    // Main thread asks for the current URL request file contents.
-    if (sharedReady && activeFs) {
-      try {
-        const bytes: Uint8Array = activeFs.readFile(
-          "/Shared/__url-request.txt",
-        );
-        self.postMessage({ type: "url_request_data", bytes });
-      } catch {
-        self.postMessage({ type: "url_request_data", bytes: null });
-      }
-    } else {
-      self.postMessage({ type: "url_request_data", bytes: null });
-    }
-  } else if (data?.type === "url_result_write" && typeof data.path === "string" && data.bytes instanceof Uint8Array) {
-    // Safety: only allow /Shared/__url-result-<id>.html
-    const path: string = data.path;
-    if (sharedReady && activeFs && /^\/Shared\/__url-result-\d+\.html$/.test(path)) {
-      try {
-        if (!activeFs.analyzePath("/Shared").exists) activeFs.mkdir("/Shared");
-        if (activeFs.analyzePath(path).exists) activeFs.unlink(path);
-        const filename = path.slice("/Shared/".length);
-        activeFs.createDataFile("/Shared", filename, data.bytes, true, true, true);
-        console.log(`[worker] wrote ${data.bytes.length} bytes to ${path}`);
-      } catch (err) {
-        console.warn("[worker] url_result_write failed:", err);
-      }
-    }
-  } else if (data?.type === "poll_console") {
-    // Read /Shared/__cvm_console.log incrementally — return only bytes
-    // appended since the watcher's last-known offset. Lets the Debug
-    // Console pane update in near-real-time as the Mac app emits log
-    // lines via cvm_log(), without re-shipping the whole file.
-    const consolePath = "/Shared/__cvm_console.log";
-    const fromOffset = Math.max(0, data.fromOffset | 0);
-    if (sharedReady && activeFs && activeFs.analyzePath(consolePath).exists) {
-      try {
-        const all: Uint8Array = activeFs.readFile(consolePath, { encoding: "binary" });
-        // If the file shrank, the user likely called cvm_log_reset() — the
-        // watcher detects totalSize < its lastOffset and resets its UI.
-        if (fromOffset >= all.length) {
-          self.postMessage({ type: "console_data", bytes: null, totalSize: all.length });
-        } else {
-          const slice = all.slice(fromOffset);
-          const copy = new Uint8Array(slice);
-          self.postMessage(
-            { type: "console_data", bytes: copy, totalSize: all.length },
-            [copy.buffer],
-          );
-        }
-      } catch {
-        self.postMessage({ type: "console_data", bytes: null, totalSize: 0 });
-      }
-    } else {
-      self.postMessage({ type: "console_data", bytes: null, totalSize: 0 });
-    }
   }
 });
+
+// ── Console output: pushed, not polled ───────────────────────────────
+//
+// Once BasiliskII's main loop starts it never returns to the worker's
+// event loop, so messages posted *to* the worker sit unread until it
+// exits. Posting *from* the worker still works, so the emulator callbacks
+// that run every frame check the cvm_log() file and push what's new.
+const CONSOLE_LOG_PATH = "/Shared/__cvm_console.log";
+const CONSOLE_CHECK_MS = 500;
+let consoleSeen: Uint8Array = new Uint8Array();
+let consoleStamp = "";
+let nextConsoleCheck = 0;
+
+function pushConsoleOutput(): void {
+  const now = performance.now();
+  if (now < nextConsoleCheck || !activeFs) return;
+  nextConsoleCheck = now + CONSOLE_CHECK_MS;
+  try {
+    const exists: boolean = activeFs.analyzePath(CONSOLE_LOG_PATH).exists;
+    const stat = exists ? activeFs.stat(CONSOLE_LOG_PATH) : null;
+    // Cheap check first, so an idle Mac doesn't re-read the file.
+    const stamp = stat ? `${stat.size}:${+stat.mtime}` : "";
+    if (stamp === consoleStamp) return;
+    const current: Uint8Array = exists
+      ? new Uint8Array(activeFs.readFile(CONSOLE_LOG_PATH, { encoding: "binary" }))
+      : new Uint8Array();
+    consoleStamp = stamp;
+    const news = consoleTail(consoleSeen, current);
+    if (!news) return;
+    consoleSeen = current;
+    self.postMessage({ type: "console_data", ...news }, [news.bytes.buffer]);
+  } catch {
+    // The Mac may be mid-write; the next check picks it up.
+  }
+}
 
 // ── Lock helpers (cyclical lock on inputBuffer[0]) ───────────────────
 
@@ -667,7 +642,6 @@ async function start(msg: EmulatorWorkerStartMessage): Promise<void> {
         if (!FS.analyzePath("/Shared").exists) FS.mkdir("/Shared");
         if (!FS.analyzePath("/Shared/Downloads").exists) FS.mkdir("/Shared/Downloads");
         activeFs = FS;
-        sharedReady = true;
         // Seed /Shared/ in the Emscripten FS. extfs surfaces this as a
         // Mac volume named "Unix:" (not "Shared:"), so Reader can't find
         // its HTML through this path — the Reader's :Shared: folder is
@@ -683,6 +657,10 @@ async function start(msg: EmulatorWorkerStartMessage): Promise<void> {
           if (FS.analyzePath(path).exists) FS.unlink(path);
           FS.createDataFile("/Shared", f.name, f.bytes, true, true, true);
         }
+        // cvm_log() appends to this file. It must exist before the Mac boots:
+        // files created from the Mac side aren't reliably visible there yet
+        // when the first line is written.
+        FS.createDataFile("/Shared", "__cvm_console.log", new Uint8Array(), true, true, true);
         // Materialize the prefs file + ROM into the Emscripten FS so the
         // BasiliskII binary can find them at startup. Args are `--config prefs`.
         FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, true, true);
@@ -757,6 +735,7 @@ async function start(msg: EmulatorWorkerStartMessage): Promise<void> {
 
     blit(bufPtr: number, bufSize: number, rect?: EmulatorWorkerVideoBlitRect) {
       this.#lastBlitFrameId++;
+      pushConsoleOutput();
       if (bufPtr) {
         const HEAPU8: Uint8Array | undefined = (moduleOverrides as any).HEAPU8;
         if (!HEAPU8) return;
@@ -810,6 +789,7 @@ async function start(msg: EmulatorWorkerStartMessage): Promise<void> {
       }
     }
     idleWait(): boolean {
+      pushConsoleOutput();
       this.#waitWhilePaused();
       if (this.#lastIdleFrameId === this.#lastBlitFrameId) return false;
       this.#lastIdleFrameId = this.#lastBlitFrameId;

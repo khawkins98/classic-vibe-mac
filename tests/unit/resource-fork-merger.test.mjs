@@ -191,7 +191,7 @@ test("decode: honours a non-canonical type list offset", () => {
 
 // ── Explicit precedence (onConflict) ─────────────────────────────────
 // build.ts's spliceResourceFork calls mergeResourceForks([base, user],
-// { onConflict: "last" }); editor.ts relies on the default "first".
+// { onConflict: "last" }); projectBuild.ts relies on the default "first".
 // These pin both so nobody can flip precedence by accident.
 
 const text = (u8) => new TextDecoder().decode(u8);

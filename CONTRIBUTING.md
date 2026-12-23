@@ -13,15 +13,14 @@ in under a minute using the playground:
    (⌘O). **Wasm Hello** is the smallest. Click **Build & Run**.
 2. The first build takes a few seconds longer while the page
    fetches the compiler toolchain and boots the Mac. Then System
-   7.5.5 comes up with your app's disk on the desktop and the app
-   auto-launched.
+   7.5.5 comes up with your app's disk on the desktop. Double-click
+   the disk, then the app inside it.
 3. In the editor, change the string in the app's `.c` source
    (in Wasm Hello it's `kHelloStr`, the Pascal string `DrawString`
    paints — a byte array whose first byte is the length, so update
    that when you change the characters).
 4. Click **Build & Run** again. About a second later the Mac
-   reboots with your change applied — no fork, no push, no
-   toolchain install.
+   reboots with your new version on the disk, ready to open.
 5. That's it. Your edit lived only in your browser; nothing was
    sent to a server.
 
@@ -37,7 +36,7 @@ downloads a MacBinary `.bin` you can run in any Basilisk II. The
 From fork to live page in one afternoon. The in-browser pipeline
 compiles every sample directly in the visitor's tab, so you don't
 need Retro68, Docker, or a cross-compile step to work on a sample.
-CI uses Node 20; any current Node LTS works locally (on Node 24 the
+CI uses Node 24, and newer versions work locally too (since Node 24 the
 `wasm-rez` stack test needs a larger `--stack-size`; the test
 spawns its child process with that flag, so there's nothing to set).
 

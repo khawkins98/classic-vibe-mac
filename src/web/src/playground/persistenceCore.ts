@@ -177,7 +177,33 @@ export function resolveResetSource(
   return matches.length === 1 ? matches[0]!.id : undefined;
 }
 
+/**
+ * Id of the `sample-projects/<id>/` directory holding this project's
+ * bundled binary assets. A duplicated project has its own id but no
+ * directory of its own, so its assets come from the sample it descends
+ * from.
+ */
+export function bundledAssetProjectId(
+  project: Parameters<typeof resolveResetSource>[0],
+  samples: Parameters<typeof resolveResetSource>[1],
+): string {
+  return resolveResetSource(project, samples) ?? project.id;
+}
+
 // ── Bundle migration: seed-hash decision ───────────────────────────
+
+/**
+ * djb2-inspired 32-bit hash of a string — fast change detection.
+ * Not cryptographically strong, but collision resistance is fine for
+ * "did the user edit this file?" comparisons.
+ */
+export function hashString(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) {
+    h = (Math.imul(h, 33) + s.charCodeAt(i)) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
 
 /**
  * What the startup bundle migration should do with one stored file,
@@ -185,8 +211,9 @@ export function resolveResetSource(
  * seed hash recorded when it was seeded:
  *   - seed hash `found` and equal → `refresh` (user never edited it);
  *   - seed hash `found` and different → `preserve` (user edits);
- *   - seed hash `absent` → `refresh` (files seeded before seed hashes
- *     existed — no way to tell, historic behaviour);
+ *   - seed hash `absent` → `preserve`: we didn't seed this content, so
+ *     it came from the user (a .zip, a hand-over or a share link). Files
+ *     seeded before hashes existed land here too; Reset updates those;
  *   - seed hash read `error` → `preserve`: we couldn't find out, and
  *     overwriting the user's copy on a transient read failure would
  *     lose their edits.
@@ -201,7 +228,6 @@ export function migrationActionFor(
     case "found":
       return seedHash.content === storedHash ? "refresh" : "preserve";
     case "absent":
-      return "refresh";
     case "error":
       return "preserve";
   }

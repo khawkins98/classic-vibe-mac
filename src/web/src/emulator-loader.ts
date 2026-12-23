@@ -33,7 +33,6 @@ import {
   type EmulatorWorkerVideoBlitRect,
 } from "./emulator-worker-types";
 import { wireInput, setInputBuffer, signalAudioContextRunning } from "./emulator-input";
-import { startSharedPoller } from "./shared-poller";
 import { startConsoleWatcher } from "./console-watcher";
 import {
   isPauseWhenHiddenEnabled,
@@ -79,8 +78,9 @@ interface LoaderHandles {
  *  between reboots).
  *
  *  boot() returns a Promise that resolves when the new worker is fully
- *  booted (`emulator_ready` received). Callers can chain UI updates
- *  against that.
+ *  booted (`emulator_ready` received), and rejects if it can't get that
+ *  far (missing disk or core, worker crash) or is replaced by another
+ *  boot first. Callers can chain UI updates against that.
  *
  *  Note (#276 Phase 2): the deferred-boot model means startEmulator()
  *  itself paints a "waiting" placeholder and returns immediately
@@ -101,7 +101,9 @@ interface ActiveSession {
   rafId: number;
   unwireInput: (() => void) | undefined;
   teardownVisibility: (() => void) | undefined;
-  stopSharedPoller: (() => void) | undefined;
+  stopConsoleWatcher: (() => void) | undefined;
+  /** Set by failBoot(), so a follow-on error can't replace the real reason. */
+  failed: boolean;
   /** AudioContext created when BasiliskII opens its audio subsystem. */
   audioContext: AudioContext | undefined;
   /** AudioWorkletNode that receives PCM chunks forwarded from the worker. */
@@ -128,7 +130,8 @@ function makeSession(): ActiveSession {
     rafId: 0,
     unwireInput: undefined,
     teardownVisibility: undefined,
-    stopSharedPoller: undefined,
+    stopConsoleWatcher: undefined,
+    failed: false,
     audioContext: undefined,
     audioWorkletNode: undefined,
     readyPromise,
@@ -142,8 +145,9 @@ function disposeSession(s: ActiveSession): void {
   s.ac.abort();
   if (s.rafId) cancelAnimationFrame(s.rafId);
   s.unwireInput?.();
+  setInputBuffer(null);
   s.teardownVisibility?.();
-  s.stopSharedPoller?.();
+  s.stopConsoleWatcher?.();
   s.worker?.terminate();
   // Tear down the Ethernet zone WebSocket connection.
   s.ethernetProvider?.dispose();
@@ -158,6 +162,25 @@ function disposeSession(s: ActiveSession): void {
   s.rejectReady(new Error("emulator session disposed"));
 }
 
+/**
+ * Show why the Mac can't start AND reject the session's readyPromise.
+ * Every path that ends a boot early must come through here: Build & Run
+ * awaits readyPromise with its buttons disabled, so a phase change alone
+ * would leave them locked until the page is reloaded. Harmless after
+ * `emulator_ready`, when the promise has already settled.
+ */
+function failBoot(
+  handles: LoaderHandles,
+  session: ActiveSession,
+  phase: Extract<LoaderPhase, { kind: "stub" | "error" }>,
+): void {
+  if (session.failed) return; // the first cause is the useful one
+  session.failed = true;
+  handles.setPhase(phase);
+  const why = phase.kind === "stub" ? phase.reason : phase.message;
+  session.rejectReady(new Error(`The Mac couldn't start. ${why}`));
+}
+
 export function startEmulator(
   config: EmulatorConfig,
   mount: HTMLElement,
@@ -170,20 +193,21 @@ export function startEmulator(
   let extraDisks: EmulatorInMemoryDiskSpec[] = [];
 
   const startSession = (extras: EmulatorInMemoryDiskSpec[]) => {
-    void boot(config, handles, session, extras).catch((err) => {
+    // Capture this boot's session: a reboot replaces the outer variables,
+    // and a late failure must not be reported against the newer session.
+    const booting = session;
+    const shell = handles;
+    void boot(config, shell, booting, extras).catch((err) => {
       if ((err as Error).name === "AbortError") return;
       console.error("[emulator] boot failed:", err);
-      handles.setPhase({
-        kind: "error",
-        message: err instanceof Error ? err.message : String(err),
-      });
-      session.rejectReady(err as Error);
+      const message = err instanceof Error ? err.message : String(err);
+      failBoot(shell, booting, { kind: "error", message });
     });
   };
 
   // Deferred-boot UX (#276 Phase 2): paint a "Pick a project and Build &
   // Run" placeholder in the canvas pane and wait. boot() called below
-  // from editor.ts's hotLoad callback (Build & Run) drives the actual
+  // from buildActions.ts's hotLoad callback (Build & Run) drives the actual
   // boot. Previously this line called startSession() unconditionally.
   // hasBooted tracks whether boot() has been invoked so the first call
   // can skip disposeSession() (no session to dispose).
@@ -323,14 +347,13 @@ async function boot(
   const setTeardownVisibility = (td: () => void) => {
     session.teardownVisibility = td;
   };
-  const setStopSharedPoller = (s: () => void) => { session.stopSharedPoller = s; };
   // ── Phase 0: cross-origin isolation gate. ──
   // SharedArrayBuffer is gated on `crossOriginIsolated` in modern browsers.
   // Vite dev sets COOP/COEP, and on GH Pages we install coi-serviceworker
   // (see index.html). If isolation isn't established (first-load before SW
   // takes over, or unsupported browser), drop into STUB cleanly.
   if (typeof SharedArrayBuffer === "undefined" || !crossOriginIsolated) {
-    handles.setPhase({
+    failBoot(handles, session, {
       kind: "stub",
       reason:
         "This browser is not cross-origin isolated, so SharedArrayBuffer " +
@@ -346,7 +369,7 @@ async function boot(
   // we have no way to boot; surface that as STUB rather than crashing in
   // the worker.
   if (!config.bootDiskUrl) {
-    handles.setPhase({
+    failBoot(handles, session, {
       kind: "stub",
       reason:
         "Boot disk URL is not configured. Run scripts/build-boot-disk.sh " +
@@ -378,7 +401,7 @@ async function boot(
     };
   } catch (err) {
     if ((err as Error).name === "AbortError") return;
-    handles.setPhase({
+    failBoot(handles, session, {
       kind: "stub",
       reason:
         `Boot disk manifest not found (${manifestUrl}). Run the CI ` +
@@ -396,7 +419,7 @@ async function boot(
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
   } catch (err) {
     if ((err as Error).name === "AbortError") return;
-    handles.setPhase({
+    failBoot(handles, session, {
       kind: "stub",
       reason:
         `BasiliskII core not found at ${config.coreUrl}. Run ` +
@@ -524,11 +547,12 @@ async function boot(
 
       case "emulator_error":
         console.error("[emulator] worker error:", m.error);
-        handles.setPhase({ kind: "error", message: m.error });
+        failBoot(handles, session, { kind: "error", message: m.error });
         break;
 
       case "emulator_stopped":
         console.log("[emulator] worker stopped");
+        session.rejectReady(new Error("The Mac stopped before it finished starting."));
         break;
 
       case "emulator_audio_open":
@@ -560,7 +584,7 @@ async function boot(
 
   worker.addEventListener("error", (ev) => {
     console.error("[emulator] worker error event:", ev);
-    handles.setPhase({
+    failBoot(handles, session, {
       kind: "error",
       message: `Worker error: ${ev.message ?? "unknown"}`,
     });
@@ -679,19 +703,9 @@ async function boot(
   worker.postMessage(startMsg);
 
   try {
-    const stopSharedPoller = startSharedPoller({ worker });
-    setStopSharedPoller(stopSharedPoller);
-  } catch (err) {
-    console.warn("[emulator] shared-poller failed to start:", err);
-  }
-
-  try {
-    // ConsoleWatcher polls /Shared/__cvm_console.log every 1s and
-    // surfaces new lines in the Output panel's Console tab. The
-    // emulator-side Mac app writes via cvm_log() from <cvm_log.h>.
-    // setInterval-based, no stop handle — it's safe to leave running
-    // across reboots since the worker queue absorbs duplicate polls.
-    startConsoleWatcher({ worker });
+    // Bound to this worker, so disposeSession() must stop it: the next
+    // boot has a new worker.
+    session.stopConsoleWatcher = startConsoleWatcher(worker);
   } catch (err) {
     console.warn("[emulator] console-watcher failed to start:", err);
   }

@@ -21,8 +21,9 @@ visitor who just wants to write some classic Mac code.
 4. Click **Build & Run** in the playground toolbar. The build modal
    tracks progress; the Mac boots into System 7.5.5 with your
    sample's disk on the desktop in ~15 s cold, ~1 s warm.
-5. Edit the source in the editor pane. Build & Run again — the Mac
-   reboots in ~1 s with your changes.
+5. On the Mac, double-click the disk, then the app inside it.
+6. Edit the source in the editor pane. Build & Run again — the Mac
+   reboots in ~1 s with your new version on the disk.
 
 That's it. The rest of this doc is detail.
 
@@ -183,7 +184,7 @@ handler complements the menubar's global one.
 
 ## Build and Run
 
-Three buttons in the playground toolbar:
+The buttons in the playground toolbar:
 
 - **Build** (⌘.) — compiles the project and downloads the resulting
   `.bin`. Doesn't touch the Mac canvas.
@@ -191,7 +192,10 @@ Three buttons in the playground toolbar:
   the result onto a fresh secondary disk, and boots the Mac.
   ~1 s warm, ~15 s on cold-cache first run.
 - **Download** — packages the current project's source files as a
-  `.zip` for off-line keeping, including files added with **+**.
+  `.zip`, including files added with **+**. Use it to keep a backup or
+  send the whole project to someone.
+- **Share** — copies a link to the open file of a built-in sample, with
+  your edits. For a project of your own, use Download instead.
 - **Reset** — discards your IDB edits and re-seeds the project from
   the bundled defaults. One-click "pull latest from the server."
   For a project you made with File → Duplicate as new project…, the
@@ -249,15 +253,14 @@ The boot disk includes a `:Shared:` folder seeded at build time
 with HTML / data files. Mac apps `FSpOpenDF` on them like any
 local file.
 
-### `:Unix:` / extfs (Mac ↔ host live)
+### `The Outside World` / extfs (Mac ↔ host live)
 
 BasiliskII surfaces the host's `/Shared/` directory as the
-**`Unix:`** volume inside the Mac. Reads + writes are bidirectional
+**`The Outside World`** volume inside the Mac. Reads + writes are bidirectional
 in real time:
 
-- **`cvm_log()`** writes `:Unix:__cvm_console.log`; the Output
-  panel's Console tab polls it ~once a second and surfaces new
-  lines.
+- **`cvm_log()`** appends to `The Outside World:__cvm_console.log`;
+  new lines appear in the Output panel's Console tab.
 - **`wasm-mdpad`** writes user-Saved `.md` files into `:Shared:` so
   they appear in the host's mounted Shared folder.
 - A pattern any sample can opt into:
@@ -269,8 +272,8 @@ in real time:
 
 ## Debug Console
 
-Output panel → **Console** tab. Polls the `:Unix:__cvm_console.log`
-file every ~1 s and surfaces new lines in near-real-time.
+Output panel → **Console** tab. Shows what your Mac app logs, within
+about half a second.
 
 To emit from your Mac app:
 
@@ -336,7 +339,7 @@ is the cheapest path to ground truth. Full recipe in
 | Built `.bin` (between Build & Runs) | ✅ in-memory only | freshly built each click; the Mac sees the latest |
 | Console log | ❌ | wiped between sessions; `cvm_log_reset()` for in-session clear |
 
-**Share** copies a link to the current file. When the file fits in the URL, opening the link loads its contents, including an empty file. After the browser saves that copy, refreshing the page keeps your subsequent saved edits. Reopening the original link imports its contents again.
+**Share** copies a link to the current file of a built-in sample. When the file fits in the URL, opening the link loads its contents, including an empty file. After the browser saves that copy, refreshing the page keeps your subsequent saved edits. Reopening the original link imports its contents again. A link carries one file, and projects or files you added exist only in your browser, so send those as a `.zip`.
 
 **Reset button** discards a single project's IDB edits + re-seeds
 from bundle. **localStorage.clear()** in the browser console nukes
@@ -352,8 +355,11 @@ Two paths, depending on what you're starting from:
 
 1. Pick the closest shipped sample in the dropdown (e.g. start
    from `wasm-mdpad` if you want a TextEdit-driven app).
-2. **File → Duplicate as new project…** — name it, pick a 4-letter
-   creator code (e.g. `CVMN`).
+2. **File → Duplicate as new project…** — name it, then pick a creator
+   code: four characters that tell the Mac which app this is, such as
+   `CVMN`. Any four will do if your other apps don't use them. On the
+   Mac, the app takes your project's name, keeping only unaccented letters,
+   digits, `-` and `_`. If none are left, it keeps the sample's name.
 3. The dropdown now lists your new project. The editor switches
    to it. Edit, Build & Run, iterate. Your edits don't touch the
    original sample.
@@ -362,11 +368,13 @@ Two paths, depending on what you're starting from:
 
 ### From a zip you already have
 
-Use **File → Open .zip…** to reopen a bundled sample’s downloaded ZIP,
-including in a fresh browser session. Keep the sample ID as the archive’s
-top-level folder (for example, `wasm-hello/helpers.h`). Import restores
-the files present in that folder, adds new `.c`, `.h`, and `.r` files to
-the tab bar, and keeps existing files omitted from the ZIP.
+Use **File → Open .zip…** to open a ZIP made with **Download**, in this
+browser or someone else's. It works for bundled samples and for projects
+of your own. Keep the archive's top-level folder name (for example,
+`wasm-hello/helpers.h`). Import restores the files present in that folder,
+adds new `.c`, `.h`, and `.r` files to the tab bar, and keeps existing
+files omitted from the ZIP. If the ZIP would replace files you've edited,
+the page asks first.
 
 ### Going further (forking the repo)
 
@@ -387,7 +395,7 @@ hand-rolled-sample recipe.
 | Apple | (recent projects) | — | switch directly to a recent project |
 | File | Open Project… | ⌘O | richer-than-the-dropdown picker |
 | File | **Open Quickly…** | **⌘P** | fuzzy filename palette |
-| File | Open .zip… | — | restore files to the bundled sample named in the ZIP |
+| File | Open .zip… | — | open a project saved with Download |
 | File | Duplicate as new project… | — | fork the current project |
 | File | Download .zip | ⌘S | save the current project as a .zip |
 | Edit | Undo / Cut / Copy / Paste | — | greyed in the menubar; use CodeMirror's own ⌘Z/X/C/V inside the editor |

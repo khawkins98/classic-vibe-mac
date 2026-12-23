@@ -48,8 +48,8 @@ interface SeedSpec {
   sourcePath: string;
 }
 
-const REPO_ROOT = resolve(__dirname, "..", "..");
-const PUBLIC_DIR = resolve(__dirname, "public");
+const REPO_ROOT = resolve(import.meta.dirname, "..", "..");
+const PUBLIC_DIR = resolve(import.meta.dirname, "public");
 
 // Auto-discovered: every `src/app/wasm-*/` directory is a playground
 // sample, and every file in it whose name matches SEED_FILE_PATTERN is
@@ -350,14 +350,10 @@ export default defineConfig({
     // Dev: Vite sets these on its dev server below.
     //
     // Production / GitHub Pages: Pages cannot set response headers (it's a
-    // pure static host with no _headers/wrangler-style config). The chosen
-    // workaround is `coi-serviceworker` (https://github.com/gzuidhof/coi-serviceworker),
-    // which registers a service worker that re-issues every navigation
-    // request with COOP/COEP headers attached. The shim is ~3KB, MIT-licensed,
-    // and the standard fix for SharedArrayBuffer-on-Pages. We do not yet
-    // ship it; once the boot disk plumbing lands (see emulator-config.ts)
-    // and the worker actually needs SAB, the shim ships as a vendored
-    // copy under public/ and a single <script> tag in index.html.
+    // pure static host with no _headers/wrangler-style config), so we vendor
+    // `coi-serviceworker` (https://github.com/gzuidhof/coi-serviceworker)
+    // under public/. It registers a service worker that re-issues every
+    // navigation request with COOP/COEP headers attached.
     //
     // Fallback if the shim ever proves problematic: BasiliskII has a non-SAB
     // mode (jsfrequentreadinput=false in BasiliskIIPrefs) that uses

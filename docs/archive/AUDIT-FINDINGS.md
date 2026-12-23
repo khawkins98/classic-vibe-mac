@@ -1,5 +1,8 @@
 # Documentation audit — findings
 
+> **Archived 2026-12-23.** A snapshot of the docs in May 2026, kept for the
+> record. Most of what it describes has since changed.
+
 _Written 2026-05-08 against branch `docs/audit-and-refresh`._
 
 End-to-end pass over every markdown doc in scope. Surgical staleness

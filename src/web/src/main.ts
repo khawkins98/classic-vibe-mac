@@ -27,10 +27,13 @@ import {
   readFile as persistReadFile,
   readOrSeedFile,
   getUserProjects,
-  saveUserProjects,
+  addUserProject,
+  wouldOverwriteEdits,
+  confirmLinkOverwrite,
   loadProjectFiles,
   writeUserFile,
 } from "./playground/persistence";
+import { UI_FILE, UI_PROJECT } from "./playground/projectSession";
 
 // Identity stamp printed on every page load. Survives in DevTools across
 // reloads/navigation, so we can tell at a glance which deploy a user's
@@ -56,6 +59,7 @@ import {
   pickZipFile,
   summariseImport,
 } from "./zipImport";
+import { setStatus } from "./playground/playgroundShell";
 import { openHelp } from "./helpPalette";
 import { openToolboxReference } from "./playground/toolbox-reference-window";
 import { openAbout } from "./aboutPalette";
@@ -153,7 +157,7 @@ root.innerHTML = /* html */ `
 // exist by the time the subsequent document.getElementById queries run.
 const idePanes = mountIdePanes();
 
-// Wire the Mac OS 8-style build progress window. editor.ts dispatches
+// Wire the Mac OS 8-style build progress window. buildActions.ts dispatches
 // `cvm:build-phase` events; this listener owns the WinBox lifecycle.
 installBuildProgressWindow();
 
@@ -470,6 +474,13 @@ function decodeBase64Url(s: string): string | null {
     return null;
   }
 }
+function clearImportFragment(): void {
+  try {
+    history.replaceState(null, "", location.pathname + location.search);
+  } catch {
+    /* best effort */
+  }
+}
 async function consumeImportSourceFragment(): Promise<boolean> {
   const frag = location.hash.replace(/^#/, "");
   if (!frag.startsWith(IMPORT_FRAGMENT_PREFIX)) return false;
@@ -487,31 +498,25 @@ async function consumeImportSourceFragment(): Promise<boolean> {
     );
     return false;
   }
-  // Pin the project dropdown to wasm-hello at the DOM level so the
-  // playground's first read uses our imported file (not whatever the
-  // dropdown happened to remember from a previous tab). Safe to do
-  // before mountPlayground runs — the dropdown's `select` element is
-  // in the static HTML at the top of this file.
   try {
+    if (
+      (await wouldOverwriteEdits("wasm-hello", "hello.c", source)) &&
+      !confirmLinkOverwrite("hello.c", findProject("wasm-hello")?.label ?? "wasm-hello")
+    ) {
+      clearImportFragment();
+      return false;
+    }
     await persistWriteFile("wasm-hello", "hello.c", source);
-    // Mark the IDB as already at the current bundleVersion so the
-    // playground's initPersistence smart-migration path doesn't
-    // immediately overwrite our just-written file with the bundled
-    // hello.c. (On a fresh tab this would otherwise fire because the
-    // "bundleVersion" ui-state key starts unset → smart-migrate runs →
-    // sees no per-file seedHash → silently refreshes back to bundled.)
-    await persistWriteUiState("bundleVersion", BUNDLE_VERSION);
+    // Make it the file the editor opens, whatever was open last time.
+    await persistWriteUiState(UI_PROJECT, "wasm-hello");
+    await persistWriteUiState(UI_FILE, "hello.c");
   } catch (e) {
     console.warn("[cvm] cvm-import-source IDB write failed:", e);
     return false;
   }
   // Clear the fragment so a reload doesn't re-trigger the handoff and
   // stomp the user's subsequent edits.
-  try {
-    history.replaceState(null, "", location.pathname + location.search);
-  } catch {
-    /* best effort */
-  }
+  clearImportFragment();
   console.info(
     `[cvm] imported ${source.length}-byte source from wasm-retro-cc into wasm-hello/hello.c`,
   );
@@ -545,14 +550,6 @@ if (playgroundEl) {
   // tears down the worker, spawns a fresh one with the new disk in the
   // secondary slot, and resolves once the second boot is complete.
   playgroundReady = importReady.then(async (imported) => {
-    if (imported) {
-      // Pin the dropdown to wasm-hello so the editor mounts that
-      // project — regardless of which project the dropdown last
-      // remembered. Setting .value before mountPlayground runs is
-      // enough; the editor reads activeProjectId() during its init.
-      const sel = getProjectDropdown();
-      if (sel) sel.value = "wasm-hello";
-    }
     // User-projects cache must be populated before mountPlayground
     // renders the dropdown / looks up the initial project.
     await userProjectsReady;
@@ -717,8 +714,18 @@ function renderFileList(): void {
   filesList.replaceChildren(...items);
 }
 
+/** Mirror the playground's project list and selection. The panel's own
+ *  markup only has the shipped samples, so without the copy a duplicated
+ *  project couldn't be picked here. */
 function syncFilesProjectSelect(): void {
-  if (filesProjectSelect) filesProjectSelect.value = activeProjectId();
+  const source = getProjectDropdown();
+  if (!filesProjectSelect || !source) return;
+  if (filesProjectSelect.options.length !== source.options.length) {
+    filesProjectSelect.replaceChildren(
+      ...Array.from(source.options, (option) => option.cloneNode(true)),
+    );
+  }
+  filesProjectSelect.value = source.value;
 }
 
 if (filesProjectSelect) {
@@ -785,8 +792,7 @@ if (filesList) {
 // editor to the new project.
 //
 // Limitations (filed under #308 for the polish PR):
-//   - No delete affordance yet — clearing IDB or saveUserProjects(list
-//     - one) is the workaround for now.
+//   - No delete affordance yet — clearing IDB is the workaround for now.
 //   - No rename — user picks the label at create time.
 
 function slugifyProjectLabel(label: string): string {
@@ -795,6 +801,19 @@ function slugifyProjectLabel(label: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
   return s.length > 0 ? s.slice(0, 24) : "project";
+}
+
+/**
+ * "Sunny Greeting" → "SunnyGreeting.bin"; undefined if nothing usable is
+ * left. The name shares a disk with the project's binary assets
+ * (`icons.rsrc.bin` → "Icons"), so it mustn't match one, and a leading
+ * "_" would sort after the disk's own icon file.
+ */
+function outputNameFromLabel(label: string, assets: readonly string[] = []): string | undefined {
+  const name = label.replace(/[^A-Za-z0-9_-]+/g, "").replace(/^[_-]+/, "").slice(0, 28);
+  if (!name) return undefined;
+  const taken = assets.some((a) => a.replace(/\.rsrc\.bin$/i, "").toLowerCase() === name.toLowerCase());
+  return `${name}${taken ? "App" : ""}.bin`;
 }
 
 async function handleDuplicateProject(): Promise<void> {
@@ -810,8 +829,8 @@ async function handleDuplicateProject(): Promise<void> {
   );
   if (!label || !label.trim()) return;
   const creator = window.prompt(
-    "4-letter creator code (e.g. CVMR). Uppercase ASCII, exactly 4:",
-    src.appCreator || "CVUS",
+    "Creator code: 4 characters that tell the Mac which app this is. Any 4 will do, as long as your other apps don't use them:",
+    src.appCreator === "????" ? "CVUS" : src.appCreator,
   );
   if (!creator || !/^[\x20-\x7E]{4}$/.test(creator)) {
     window.alert("Creator code must be exactly 4 printable ASCII chars.");
@@ -852,6 +871,8 @@ async function handleDuplicateProject(): Promise<void> {
     ...src,
     id,
     label: label.trim(),
+    // What the app is called on the Mac, so it isn't named after the sample.
+    outputName: outputNameFromLabel(label, src.binaryAssets) ?? src.outputName,
     appCreator: creator,
     // Clone the files list so subsequent mutations to the source don't
     // leak into the duplicate.
@@ -862,15 +883,9 @@ async function handleDuplicateProject(): Promise<void> {
     // legacy source can't be traced, in which case Reset is disabled.
     sourceProjectId: resolveResetSource(src, SAMPLE_PROJECTS),
   };
-  const list = await getUserProjects();
-  list.push(newProject);
-  await saveUserProjects(list);
-
-  // Update the runtime cache + ping the editor to re-render its
-  // dropdown. The editor listens for this event and re-renders without
-  // re-mounting.
-  setUserProjectsCache(list);
-  window.dispatchEvent(new CustomEvent("cvm:user-projects-changed"));
+  // Persists it, updates the runtime cache and pings the editor to
+  // re-render its dropdown without re-mounting.
+  await addUserProject(newProject);
 
   // Switch the dropdown / editor to the new project. recordRecentProject
   // runs as part of switchProject.
@@ -911,6 +926,8 @@ async function handleOpenZip(): Promise<void> {
       }
       recordRecentProject(result.projectId);
     }
+    const status = document.getElementById("cvm-pg-status");
+    if (status) setStatus(status, summariseImport(result, findProject), result.ok ? "ok" : "info");
   } finally {
     if (!remounting) {
       progress.close();
@@ -978,7 +995,10 @@ mountMenubar({
       );
       return;
     }
-    void emulatorHandle.boot(lastBootSpec);
+    // A failed boot already explains itself in the Mac window.
+    emulatorHandle.boot(lastBootSpec).catch((err) => {
+      console.warn("[cvm] Reboot Mac:", err);
+    });
   },
   canRebootEmulator: () => emulatorHandle !== null && lastBootSpec !== null,
   listOpenWindows: () => {

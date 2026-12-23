@@ -71,8 +71,8 @@ real coverage lives now:
 - `tests/unit/wasm-rez-stack.test.mjs` — regression guard for the
   wasm-rez parser-stack overflow fixed in #287; compiles the vendored
   Glypha `.r` every PR
-- `tests/unit/shared-poller.test.mjs` — polled-file watcher (the
-  `cvm_log` Console-tab plumbing)
+- `tests/unit/chunk-fetch.test.mjs` — boot-disk reads retry, and fail
+  loudly instead of returning blank data
 
 `npm run test:unit` runs both the C and JS suites. For end-to-end
 checks on a wasm-* sample's build, use the combined audit:

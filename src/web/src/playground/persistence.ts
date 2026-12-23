@@ -28,12 +28,14 @@ import {
   fileKey,
   BUNDLE_VERSION,
   SAMPLE_PROJECTS,
+  setUserProjectsCache,
   type SampleProject,
 } from "./types";
 import {
   runInTransaction,
   readWithRetry,
   seedActionFor,
+  hashString,
   migrationActionFor,
   classifyBundledResponse,
   type ReadResult,
@@ -46,19 +48,6 @@ const STORE_FILES = "files";
 const STORE_UI = "ui-state";
 const KEY_BUNDLE_VERSION = "bundleVersion";
 const SEED_HASH_PREFIX = "seedHash:";
-
-/**
- * djb2-inspired 32-bit hash of a string — fast change detection.
- * Not cryptographically strong, but collision resistance is fine for
- * "did the user edit this file?" comparisons.
- */
-function hashString(s: string): string {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) {
-    h = (Math.imul(h, 33) + s.charCodeAt(i)) >>> 0;
-  }
-  return h.toString(16).padStart(8, "0");
-}
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let persistent = true;
@@ -385,10 +374,30 @@ export async function getUserProjects(): Promise<SampleProject[]> {
   return Array.isArray(list) ? list : [];
 }
 
-export async function saveUserProjects(
-  projects: readonly SampleProject[],
-): Promise<void> {
-  await writeUiState(USER_PROJECTS_KEY, [...projects]);
+/**
+ * Add one user project: persist it, refresh the lookup cache and tell the
+ * UI to redraw its project lists. The stored list is read and extended in
+ * one transaction, so a failed read rejects instead of being mistaken for
+ * an empty list and wiping the user's other projects.
+ */
+export async function addUserProject(project: SampleProject): Promise<void> {
+  const extend = (stored: unknown): SampleProject[] => [
+    ...(Array.isArray(stored) ? (stored as SampleProject[]) : []).filter(
+      (p) => p.id !== project.id,
+    ),
+    project,
+  ];
+  const db = await openDb();
+  const list = db
+    ? await runInTransaction(db, STORE_UI, "readwrite", async (ui) => {
+        const next = extend(await reqToPromise<unknown>(ui.get(USER_PROJECTS_KEY)));
+        ui.put(next, USER_PROJECTS_KEY);
+        return next;
+      })
+    : extend(memUi.get(USER_PROJECTS_KEY));
+  memUi.set(USER_PROJECTS_KEY, list);
+  setUserProjectsCache(list);
+  window.dispatchEvent(new CustomEvent("cvm:user-projects-changed"));
 }
 
 /**
@@ -418,16 +427,59 @@ async function readSeedHash(
 }
 
 /**
+ * Would replacing this file with `incoming` lose something the user wrote?
+ * False when nothing is stored, the stored copy already matches, or it is
+ * still the bundled default we seeded. When we can't tell (no recorded
+ * seed, or a failed read) the answer is true, so callers ask first.
+ */
+export async function wouldOverwriteEdits(
+  project: string,
+  filename: string,
+  incoming: string,
+): Promise<boolean> {
+  // Unreadable files are never written to, so nothing can be lost.
+  if (isUnreadable(project, filename)) return false;
+  const stored = await readWithRetry(() => readFileResult(project, filename));
+  if (stored.status === "absent") return false;
+  if (stored.status === "error") return true;
+  if (stored.content === incoming) return false;
+  const seed = await readSeedHash(project, filename);
+  return !(seed.status === "found" && seed.content === hashString(stored.content));
+}
+
+/** Ask before a link replaces the user's saved copy of a file. */
+export function confirmLinkOverwrite(filename: string, projectLabel: string): boolean {
+  return window.confirm(
+    `This link contains its own version of ${filename} (${projectLabel}), ` +
+      `and you have saved edits to that file.\n\n` +
+      `Replace your saved copy with the version from the link?\n\n` +
+      `Cancel keeps your copy.`,
+  );
+}
+
+/** Files the last migration couldn't refresh, as `fileKey`s. */
+const KEY_PENDING_REFRESH = "cvm:pending-refresh";
+
+/**
  * Smart bundle migration: instead of wiping all stored files when the
  * bundle version changes, only update files the user hasn't edited.
- * Files where `hash(user content) !== seedHash` are preserved untouched.
+ * Files whose hash doesn't match a recorded seed hash are preserved.
  *
- * Returns the count of files that were preserved (user has edits).
+ * `only` limits the run to those files (`fileKey`s).
+ *
+ * Returns how many files were preserved (user has edits), and which ones
+ * couldn't be refreshed and should be retried on the next visit.
  */
-async function smartMigrateFiles(baseUrl: string): Promise<number> {
+async function smartMigrateFiles(
+  baseUrl: string,
+  only?: ReadonlySet<string>,
+): Promise<{ preservedCount: number; pending: string[] }> {
   let preservedCount = 0;
+  const pending: string[] = [];
   for (const project of SAMPLE_PROJECTS) {
     for (const filename of project.files) {
+      const key = fileKey(project.id, filename);
+      if (only && !only.has(key)) continue;
       const stored = await readWithRetry(() =>
         readFileResult(project.id, filename),
       );
@@ -437,25 +489,26 @@ async function smartMigrateFiles(baseUrl: string): Promise<number> {
 
       const seedHash = await readSeedHash(project.id, filename);
       if (migrationActionFor(hashString(stored.content), seedHash) === "preserve") {
-        // User has edited this file, or we couldn't read its seed hash
-        // and so can't tell — preserve it.
+        // The user edited or imported this file, or we can't tell.
         preservedCount++;
         continue;
       }
 
-      // No edits detected (or first migration with no seed hash history):
-      // silently refresh to the new bundled version.
+      // Still exactly what we seeded: silently refresh to the new version.
       const newBundled = await fetchBundledFileResult(baseUrl, project.id, filename);
       if (newBundled.status === "ok") {
         if (await writeFile(project.id, filename, newBundled.content)) {
           await recordSeedHash(project.id, filename, newBundled.content);
         }
+      } else if (newBundled.status === "error") {
+        // Keep the old copy — better than an empty editor — and retry next
+        // visit. Its seed hash stays, so edits made before then are kept.
+        pending.push(key);
       }
-      // If fetch failed (or the file is no longer bundled), keep the
-      // existing content — better than an empty editor.
+      // `missing`: no longer bundled, so there is nothing to refresh to.
     }
   }
-  return preservedCount;
+  return { preservedCount, pending };
 }
 
 /**
@@ -473,9 +526,20 @@ export async function initPersistence(
   await openDb();
   if (!persistent) return { persistent: false, preservedCount: 0 };
   const stored = await readUiState<string>(KEY_BUNDLE_VERSION);
+  const leftOver = await readUiState<string[]>(KEY_PENDING_REFRESH);
+  const retry = Array.isArray(leftOver) && leftOver.length > 0;
   let preservedCount = 0;
-  if (stored !== BUNDLE_VERSION) {
-    preservedCount = await smartMigrateFiles(baseUrl);
+  if (stored !== BUNDLE_VERSION || retry) {
+    const result = await smartMigrateFiles(
+      baseUrl,
+      stored === BUNDLE_VERSION ? new Set(leftOver) : undefined,
+    );
+    // On a first visit nothing was updated, so there is nothing to report
+    // about a file that a hand-over link has just written.
+    if (stored !== undefined) preservedCount = result.preservedCount;
+    if (retry || result.pending.length > 0) {
+      await writeUiState(KEY_PENDING_REFRESH, result.pending);
+    }
     await writeUiState(KEY_BUNDLE_VERSION, BUNDLE_VERSION);
   }
   return { persistent, preservedCount };

@@ -101,14 +101,15 @@ matrix.
 
 The simplest Mac→host data bridge in the repo is the
 [`cvm_log`](../src/app/wasm-debug-console/cvm_log.h) Debug Console:
-samples write log lines through extfs to `:Unix:__cvm_console.log`
-and the Output panel's Console tab polls + surfaces them. The
+samples write log lines through extfs to
+`The Outside World:__cvm_console.log`, and the emulator worker pushes
+them to the Output panel's Console tab. The
 `wasm-bounce` sample uses it to live-trace ball positions; the
 recipe is documented in
 [`DEBUGGING-VENDORED-APPS.md`](./DEBUGGING-VENDORED-APPS.md)
 Recipe 1.
 
-The same `:Shared:` / `:Unix:` pattern handles the modern-Markdown
+The same shared-folder pattern handles the modern-Markdown
 round-trip in `wasm-mdpad` (#305) — File → Save lands a `.md` file
 on the host, with CR→LF translation at the boundary.
 
@@ -208,7 +209,7 @@ For a resource-only edit the warm round trip was measured at
 **~820 ms**; first click after page load is ~1.5 s (WASM-Rez
 instantiation + RIncludes parse). When C changed too, expect the
 ~1.5 s warm figure in the next section. An unchanged C source set
-skips the compile entirely: `editor.ts` keeps an in-memory cache
+skips the compile entirely: `projectBuild.ts` keeps an in-memory cache
 (`cBuildCache`) keyed on a SHA-256 of the sources + optimisation
 level, which is where the `[cvm-stats]` "cache hits" come from.
 
