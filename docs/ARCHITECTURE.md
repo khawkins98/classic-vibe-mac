@@ -31,10 +31,10 @@ present and a relay base URL was compiled in.
   |   - HEAD-checks chunked manifest                             |
   |   - spawns Web Worker (type:'module')                        |
   |   - rAF loop: SAB framebuffer -> putImageData                |
-  |   - main-thread pollers (console log, URL-request inbox)     |
+  |   - console pane, URL-request poller                         |
   |   - optional ?zone=<name> -> EthernetZoneProvider            |
   |       |                              |                       |
-  |       | postMessage({ poll_console / poll_url_request })     |
+  |       | postMessage({ start }); worker pushes console_data   |
   |       |                              | WebSocket frames      |
   |       v                              v                       |
   |  +--------------------------------------------------------+  |
@@ -158,25 +158,30 @@ plumbing is still there if a sample needs baked data again.
 
 BasiliskII has an "extfs" pref that exposes a host directory as a Mac
 volume. We mount `/Shared/` from the Emscripten FS. The Mac sees it
-as a volume named `Unix:` (not `Shared:` — that's the BlueSCSI bridge
-convention; see [`LEARNINGS.md`](../LEARNINGS.md) `extfs surfaces as
-Mac volume Unix:`). The plumbing works, but in System 7.5.5 the
+as a volume named `The Outside World`, the name Infinite Mac's build
+gives it. (Stock BasiliskII says `Unix`, and so do older notes here and
+in `LEARNINGS.md`.) The plumbing works, but in System 7.5.5 the
 volume isn't always in the VCB chain at app launch — `HOpen` returns
 `-35 nsvErr` non-deterministically. **Treat this as best-effort.**
 The retired MacWeather app two-tiered around this: try
 `:Unix:weather.json` live first, fall back to baked
 `:Shared:weather.json`.
 
-### Mac → JS: extfs writes the host polls (works)
+### Mac → JS: extfs writes the worker pushes (works)
 
 Same `/Shared/` mount, other direction. The Mac writes a file via
-`FSWrite` to `:Unix:foo`; the host page polls for it through the
-worker's postMessage bridge and reads `/Shared/foo`. This is the base
-primitive under the URL-bar request/response channel (built for Reader,
-#14) and the `cvm_log()` debug console below. Pixel Pad's drawing
+`FSWrite` to `The Outside World:foo`, and the worker reads `/Shared/foo`
+and posts it to the page. The page can't ask for it: once the emulator's
+main loop is running, the worker never reads messages sent to it. The
+same primitive carries the `cvm_log()` debug console below, and was built
+for the URL-bar request/response channel (Reader, #14). Pixel Pad's drawing
 export (#17) used it too, before Pixel Pad retired in #276.
 
 ### Mac → JS: URL bar request/response
+
+This one polls, so with the current emulator core its messages go
+unanswered. Nothing depends on it today; push from the worker instead if
+you revive it.
 
 Reader (retired in #276) was the only app that used this, but the host
 side still runs: `emulator-loader.ts` starts `shared-poller.ts` on
@@ -199,13 +204,13 @@ promises. Let the main thread own the network.
 
 Samples that `#include "cvm_log.h"` (from `src/app/wasm-debug-console/`;
 `wasm-bounce`, `wasm-mdpad`, `wasm-glypha3` and a handful of others use it) append lines to
-`:Unix:__cvm_console.log` via `FSWrite`. `console-watcher.ts` posts
-`{ type: "poll_console", fromOffset }` to the worker once a second; the
-worker reads `/Shared/__cvm_console.log` from that offset and replies
-with `{ type: "console_data", bytes, totalSize }` carrying only the new
-tail. The host decodes MacRoman, splits on newlines, and appends to the
-Output panel's Console tab. If `totalSize` shrinks (the guest called
-`cvm_log_reset()`), the watcher clears and starts over.
+`The Outside World:__cvm_console.log` via `FSWrite`. The emulator worker
+creates that file before boot, checks its size twice a second from the
+callbacks BasiliskII makes every frame, and posts
+`{ type: "console_data", bytes, reset }` with only the new tail.
+`console-watcher.ts` decodes MacRoman, splits on newlines, and appends to
+the Output panel's Console tab. `reset` means the file shrank (the guest
+called `cvm_log_reset()`), so the pane is cleared first.
 
 (This replaced the Pixel Pad `__drawing.bin` / `drawing-watcher.ts`
 channel, which went away with Pixel Pad in #276.)
@@ -392,12 +397,7 @@ the custom floppy icon.
 runner.
 
 ```text
-push / PR ----+-> Retro68 container (ghcr.io/autc04/retro68:latest)
-              |     - apt install hfsutils
-              |     - cmake -S src/app -B build (Retro68 toolchain file)
-              |     - cmake --build build --parallel
-              |       => nothing today: the aggregator has no apps since
-              |          #276; kept as scaffolding
+push / PR ----+-> apt install hfsutils
               |
               +-> NO_STARTUP_ITEMS=1 scripts/build-boot-disk.sh "" ... \
               |       --shared-dir src/web/public/shared
@@ -408,6 +408,8 @@ push / PR ----+-> Retro68 container (ghcr.io/autc04/retro68:latest)
               |       blake2b-16 salted "raw", JSON manifest matching
               |       EmulatorChunkedFileSpec
               |       => dist/system755-vibe.dsk{,.json}, dist/system755-vibe-chunks/
+              |     - failure: a warning on PRs, stops the run (and so the
+              |       deploy) on main
               |
               +-> Vite build (src/web/) with VITE_BASE=/<repo>/
               |     - verifies the vendored wasm-rez blobs

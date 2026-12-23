@@ -73,7 +73,7 @@ npm run fetch:emulator                   # vendors BasiliskII.wasm + Quadra-650.
 npx playwright install chromium          # only needed for E2E tests
 ```
 
-CI uses Node 20; any current LTS works locally.
+CI uses Node 24; newer versions work locally too.
 
 To boot the Mac locally you also need the chunked System 7.5.5 boot
 disk under `src/web/public/` (gitignored). Build it once:
@@ -147,9 +147,9 @@ Two workflows run on every PR:
   wasm-shelf compile audit (`scripts/audit-wasm-samples.mjs`),
   and Playwright e2e.
 - **`Build`** (`.github/workflows/build.yml`) — builds the vanilla
-  boot disk in the Retro68 container (the CMake configure/build step
-  there is now a no-op), builds the Vite frontend, and on pushes to
-  `main` deploys to GitHub Pages. The deploy job is gated on
+  boot disk, builds the Vite frontend, and on pushes to `main`
+  deploys to GitHub Pages. If the boot disk can't be built, PRs get a
+  warning and `main` doesn't deploy. The deploy job is gated on
   `github.ref == 'refs/heads/main' && github.event_name != 'pull_request'`.
 
 A third, **`lint-markdown`**, link-checks every `*.md` file with

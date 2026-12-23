@@ -249,15 +249,14 @@ The boot disk includes a `:Shared:` folder seeded at build time
 with HTML / data files. Mac apps `FSpOpenDF` on them like any
 local file.
 
-### `:Unix:` / extfs (Mac ↔ host live)
+### `The Outside World` / extfs (Mac ↔ host live)
 
 BasiliskII surfaces the host's `/Shared/` directory as the
-**`Unix:`** volume inside the Mac. Reads + writes are bidirectional
+**`The Outside World`** volume inside the Mac. Reads + writes are bidirectional
 in real time:
 
-- **`cvm_log()`** writes `:Unix:__cvm_console.log`; the Output
-  panel's Console tab polls it ~once a second and surfaces new
-  lines.
+- **`cvm_log()`** appends to `The Outside World:__cvm_console.log`;
+  new lines appear in the Output panel's Console tab.
 - **`wasm-mdpad`** writes user-Saved `.md` files into `:Shared:` so
   they appear in the host's mounted Shared folder.
 - A pattern any sample can opt into:
@@ -269,8 +268,8 @@ in real time:
 
 ## Debug Console
 
-Output panel → **Console** tab. Polls the `:Unix:__cvm_console.log`
-file every ~1 s and surfaces new lines in near-real-time.
+Output panel → **Console** tab. Shows what your Mac app logs, within
+about half a second.
 
 To emit from your Mac app:
 

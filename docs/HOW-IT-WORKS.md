@@ -101,14 +101,15 @@ matrix.
 
 The simplest Mac→host data bridge in the repo is the
 [`cvm_log`](../src/app/wasm-debug-console/cvm_log.h) Debug Console:
-samples write log lines through extfs to `:Unix:__cvm_console.log`
-and the Output panel's Console tab polls + surfaces them. The
+samples write log lines through extfs to
+`The Outside World:__cvm_console.log`, and the emulator worker pushes
+them to the Output panel's Console tab. The
 `wasm-bounce` sample uses it to live-trace ball positions; the
 recipe is documented in
 [`DEBUGGING-VENDORED-APPS.md`](./DEBUGGING-VENDORED-APPS.md)
 Recipe 1.
 
-The same `:Shared:` / `:Unix:` pattern handles the modern-Markdown
+The same shared-folder pattern handles the modern-Markdown
 round-trip in `wasm-mdpad` (#305) — File → Save lands a `.md` file
 on the host, with CR→LF translation at the boundary.
 

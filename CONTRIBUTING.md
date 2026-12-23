@@ -37,7 +37,7 @@ downloads a MacBinary `.bin` you can run in any Basilisk II. The
 From fork to live page in one afternoon. The in-browser pipeline
 compiles every sample directly in the visitor's tab, so you don't
 need Retro68, Docker, or a cross-compile step to work on a sample.
-CI uses Node 20; any current Node LTS works locally (on Node 24 the
+CI uses Node 24, and newer versions work locally too (since Node 24 the
 `wasm-rez` stack test needs a larger `--stack-size`; the test
 spawns its child process with that flag, so there's nothing to set).
 

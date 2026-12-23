@@ -145,7 +145,7 @@ comfort level. Highlights:
   asset spliced into the disk image (the `binaryAssets` infra).
 - **Debug Console demo** — the smallest possible exercise of
   `cvm_log()` / `cvm_log_p()` / `cvm_log_reset()`, the Mac-side
-  API the IDE's Console tab picks up via a polled `:Unix:` file.
+  API behind the IDE's Console tab.
 - **Glypha III** ★★★★★★ — John Calhoun's 1992 game, vendored
   whole. 6,600 LOC, nine .c files. Plays in the browser tab with
   sprite art, 17 sound effects, and a working menu bar — the "real
@@ -270,9 +270,9 @@ Mac comes up; your app's disk is on the desktop.
 The data flow is bidirectional but disciplined: **JS owns the
 network**, Mac owns rendering and the event loop. The runtime
 back-channel is a mounted extfs volume (the Mac sees it as
-`:Unix:`); the Mac can read host-seeded files there and write back
-(e.g. `cvm_log()` lands in `:Unix:__cvm_console.log` which the host
-polls into the Output panel's Console tab). There is no
+`The Outside World`); the Mac can read host-seeded files there and write back
+(e.g. `cvm_log()` lands in `__cvm_console.log` there, which the
+worker pushes to the Output panel's Console tab). There is no
 general-purpose socket inside the Mac. The opt-in AppleTalk/Ethernet
 path is `?zone=<name>`: `src/web/src/ethernet-provider.ts` bridges
 the emulator worker to a Cloudflare Durable Object relay in `worker/`.
@@ -516,7 +516,7 @@ For cross-repo context (the wasm toolchain itself), see
 ## Requirements
 
 - A current desktop browser (Chrome, Firefox, Safari).
-- For local development: Node 20+, npm, and `hfsutils` (`brew
+- For local development: Node 24+, npm, and `hfsutils` (`brew
   install hfsutils` on macOS, `apt-get install hfsutils` on
   Debian/Ubuntu).
 - For local Mac binary builds: Docker (to run the Retro68 image)

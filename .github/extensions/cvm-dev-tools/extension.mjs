@@ -86,10 +86,13 @@ const session = await joinSession({
             },
             skipPermission: true,
             handler: async (args) => {
-                const filePath = resolve(REPO_ROOT, "LEARNINGS.md");
+                // The earliest entries live in the archive file.
+                const files = ["LEARNINGS.md", "docs/archive/LEARNINGS-2026-05-early.md"];
                 let content;
                 try {
-                    content = await readFile(filePath, "utf8");
+                    content = (
+                        await Promise.all(files.map((f) => readFile(resolve(REPO_ROOT, f), "utf8")))
+                    ).join("\n");
                 } catch {
                     return "Could not read LEARNINGS.md";
                 }
