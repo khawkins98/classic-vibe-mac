@@ -357,6 +357,20 @@ not bug reports.
 
 ## Entries
 
+### 2026-12-23 — `worker.terminate()` leaves the old Mac running for ~2 s, with its network cut
+
+After a quick reboot, Chromium logged a dozen aborted disk reads. They came
+from the *old* worker: Chromium gives a terminated worker about two seconds
+before killing it, and every synchronous XHR in that window fails at once.
+The new Mac was fine. Check which worker logged something
+(`ConsoleMessage.worker()` in Playwright) before chasing an error around a
+reboot.
+
+The real bug was next to it. A failed read returned a block of zeros and
+cached it, so one network blip silently corrupted the running Mac's disk.
+`chunk-fetch.ts` now retries, then stops the Mac with an explanation. Never
+answer a failed read with made-up data.
+
 ### 2026-12-23 — The Debug Console never worked on the real emulator
 **Context:** A fake-worker test showed the Console dying after a reboot. With that fixed it was still empty on a real boot, first or second.
 **Finding:** Three faults hid behind each other. (1) Once BasiliskII's main loop starts, the worker never returns to its event loop, so `poll_console` messages were never read; messages *from* the worker still get out. (2) Infinite Mac's core names the extfs volume "The Outside World", not "Unix", so `cvm_log()` had been failing silently. (3) A file the Mac creates on that volume isn't visible straight away: `HCreate` and `HOpen` return -43, and a second `HCreate` empties it.

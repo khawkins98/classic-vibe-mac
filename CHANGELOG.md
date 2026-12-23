@@ -35,10 +35,16 @@ new dated section.
 - Accessibility: palettes behave as dialogs (focus, Escape, focus return), keyboard-operable window controls, labelled menus, focus rings, AA-contrast muted text ([#358](https://github.com/khawkins98/classic-vibe-mac/pull/358)).
 - Docs brought in line with the in-browser pipeline: ARCHITECTURE, HOW-IT-WORKS, PLAYGROUND, DEVELOPMENT, TROUBLESHOOTING, CONTRIBUTING, `src/app/README.md` ([#358](https://github.com/khawkins98/classic-vibe-mac/pull/358), [#359](https://github.com/khawkins98/classic-vibe-mac/pull/359)).
 
+### Removed
+
+- `shared-poller.ts`, the host side of the retired Reader's URL bar ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+
 ### Fixed
 
 - Build & Run no longer stays locked until reload when the Mac can't start ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - The Debug Console shows `cvm_log()` output from the running Mac, including after a reboot. Before, nothing your app logged ever arrived ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- A dropped connection no longer corrupts the running Mac's disk. Failed reads are retried, and if that doesn't help the Mac stops with an explanation ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- Sample files that fail to download after an update are retried on the next visit instead of staying out of date ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Duplicated projects: the Icon Gallery finds its icons, exported `.zip`s re-import, and the project menu lists them ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Open Quickly shows “No matching files” and keeps the search field focused when Enter has no match to open ([#379](https://github.com/khawkins98/classic-vibe-mac/issues/379), [#380](https://github.com/khawkins98/classic-vibe-mac/pull/380), [#382](https://github.com/khawkins98/classic-vibe-mac/pull/382)).
 - Shared files retain subsequent saved edits on reload. Empty files round-trip, and invalid link contents leave the stored copy intact ([#381](https://github.com/khawkins98/classic-vibe-mac/pull/381)).

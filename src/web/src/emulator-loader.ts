@@ -33,7 +33,6 @@ import {
   type EmulatorWorkerVideoBlitRect,
 } from "./emulator-worker-types";
 import { wireInput, setInputBuffer, signalAudioContextRunning } from "./emulator-input";
-import { startSharedPoller } from "./shared-poller";
 import { startConsoleWatcher } from "./console-watcher";
 import {
   isPauseWhenHiddenEnabled,
@@ -102,8 +101,9 @@ interface ActiveSession {
   rafId: number;
   unwireInput: (() => void) | undefined;
   teardownVisibility: (() => void) | undefined;
-  stopSharedPoller: (() => void) | undefined;
   stopConsoleWatcher: (() => void) | undefined;
+  /** Set by failBoot(), so a follow-on error can't replace the real reason. */
+  failed: boolean;
   /** AudioContext created when BasiliskII opens its audio subsystem. */
   audioContext: AudioContext | undefined;
   /** AudioWorkletNode that receives PCM chunks forwarded from the worker. */
@@ -130,8 +130,8 @@ function makeSession(): ActiveSession {
     rafId: 0,
     unwireInput: undefined,
     teardownVisibility: undefined,
-    stopSharedPoller: undefined,
     stopConsoleWatcher: undefined,
+    failed: false,
     audioContext: undefined,
     audioWorkletNode: undefined,
     readyPromise,
@@ -146,7 +146,6 @@ function disposeSession(s: ActiveSession): void {
   if (s.rafId) cancelAnimationFrame(s.rafId);
   s.unwireInput?.();
   s.teardownVisibility?.();
-  s.stopSharedPoller?.();
   s.stopConsoleWatcher?.();
   s.worker?.terminate();
   // Tear down the Ethernet zone WebSocket connection.
@@ -174,6 +173,8 @@ function failBoot(
   session: ActiveSession,
   phase: Extract<LoaderPhase, { kind: "stub" | "error" }>,
 ): void {
+  if (session.failed) return; // the first cause is the useful one
+  session.failed = true;
   handles.setPhase(phase);
   const why = phase.kind === "stub" ? phase.reason : phase.message;
   session.rejectReady(new Error(`The Mac couldn't start. ${why}`));
@@ -345,7 +346,6 @@ async function boot(
   const setTeardownVisibility = (td: () => void) => {
     session.teardownVisibility = td;
   };
-  const setStopSharedPoller = (s: () => void) => { session.stopSharedPoller = s; };
   // ── Phase 0: cross-origin isolation gate. ──
   // SharedArrayBuffer is gated on `crossOriginIsolated` in modern browsers.
   // Vite dev sets COOP/COEP, and on GH Pages we install coi-serviceworker
@@ -700,13 +700,6 @@ async function boot(
     ethernetRxBuffer,
   };
   worker.postMessage(startMsg);
-
-  try {
-    const stopSharedPoller = startSharedPoller({ worker });
-    setStopSharedPoller(stopSharedPoller);
-  } catch (err) {
-    console.warn("[emulator] shared-poller failed to start:", err);
-  }
 
   try {
     // Bound to this worker, so disposeSession() must stop it: the next

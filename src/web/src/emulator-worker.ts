@@ -49,6 +49,7 @@
  * BasiliskII.wasm is GPL-2.0; see src/web/public/emulator/NOTICE.
  */
 
+import { fetchChunk } from "./chunk-fetch";
 import {
   InputBufferAddresses,
   LockStates,
@@ -135,21 +136,16 @@ class ChunkedDisk {
     const sig = this.#spec.chunks[idx];
     if (!sig) return new Uint8Array(CHUNK_SIZE);
     const url = `${this.#spec.baseUrl}/${sig}.chunk#${idx}`;
-    const xhr = new XMLHttpRequest();
-    xhr.responseType = "arraybuffer";
-    xhr.open("GET", url, false);
+    let chunk: Uint8Array;
     try {
-      xhr.send();
-    } catch (e) {
-      console.warn(`[worker] chunk fetch failed: ${url}`, e);
-      return new Uint8Array(CHUNK_SIZE);
-    }
-    if (xhr.status !== 200) {
-      console.warn(`[worker] chunk HTTP ${xhr.status}: ${url}`);
-      return new Uint8Array(CHUNK_SIZE);
+      chunk = fetchChunk(url);
+    } catch (err) {
+      // Report it here too: what happens to an exception thrown through the
+      // Wasm core depends on where it was called from.
+      self.postMessage({ type: "emulator_error", error: (err as Error).message });
+      throw err;
     }
     this.#onChunkLoad?.(idx);
-    let chunk = new Uint8Array(xhr.response as ArrayBuffer);
     if (chunk.length < CHUNK_SIZE) {
       const padded = new Uint8Array(CHUNK_SIZE);
       padded.set(chunk);
@@ -393,7 +389,6 @@ function buildPrefs(opts: {
 // ── Worker message handler ───────────────────────────────────────────
 
 let started = false;
-let sharedReady = false;
 let activeFs: any = null;
 
 self.addEventListener("message", (ev: MessageEvent) => {
@@ -407,34 +402,6 @@ self.addEventListener("message", (ev: MessageEvent) => {
         error: err instanceof Error ? err.message : String(err),
       });
     });
-  } else if (data?.type === "poll_url_request") {
-    // Main thread asks for the current URL request file contents.
-    if (sharedReady && activeFs) {
-      try {
-        const bytes: Uint8Array = activeFs.readFile(
-          "/Shared/__url-request.txt",
-        );
-        self.postMessage({ type: "url_request_data", bytes });
-      } catch {
-        self.postMessage({ type: "url_request_data", bytes: null });
-      }
-    } else {
-      self.postMessage({ type: "url_request_data", bytes: null });
-    }
-  } else if (data?.type === "url_result_write" && typeof data.path === "string" && data.bytes instanceof Uint8Array) {
-    // Safety: only allow /Shared/__url-result-<id>.html
-    const path: string = data.path;
-    if (sharedReady && activeFs && /^\/Shared\/__url-result-\d+\.html$/.test(path)) {
-      try {
-        if (!activeFs.analyzePath("/Shared").exists) activeFs.mkdir("/Shared");
-        if (activeFs.analyzePath(path).exists) activeFs.unlink(path);
-        const filename = path.slice("/Shared/".length);
-        activeFs.createDataFile("/Shared", filename, data.bytes, true, true, true);
-        console.log(`[worker] wrote ${data.bytes.length} bytes to ${path}`);
-      } catch (err) {
-        console.warn("[worker] url_result_write failed:", err);
-      }
-    }
   }
 });
 
@@ -673,7 +640,6 @@ async function start(msg: EmulatorWorkerStartMessage): Promise<void> {
         if (!FS.analyzePath("/Shared").exists) FS.mkdir("/Shared");
         if (!FS.analyzePath("/Shared/Downloads").exists) FS.mkdir("/Shared/Downloads");
         activeFs = FS;
-        sharedReady = true;
         // Seed /Shared/ in the Emscripten FS. extfs surfaces this as a
         // Mac volume named "Unix:" (not "Shared:"), so Reader can't find
         // its HTML through this path — the Reader's :Shared: folder is

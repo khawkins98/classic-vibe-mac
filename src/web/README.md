@@ -76,7 +76,7 @@ warm boot disk and finish in ~1 second. Per-project file persistence
   worker's shared input ring.
 - `src/console-watcher.ts` — shows Mac-side `cvm_log()` output, pushed
   by the worker, in the Output panel's Console tab.
-- `src/shared-poller.ts` — host side of the retired Reader's URL bar.
+- `src/chunk-fetch.ts` — loads one block of the boot disk, with retries.
 - `src/ethernet.ts` / `src/ethernet-provider.ts` — opt-in AppleTalk
   zone networking via the `?zone=` URL flow.
 - `src/playground/` — in-page editor + persistence + build pipeline:

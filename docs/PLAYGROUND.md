@@ -135,7 +135,7 @@ don't duplicate this there._
 | Hello, Mac! starter sample | Minimal WIND+DrawString+WNE starter project in the playground | ✅ shipped (#26) |
 | Architecture review | 5-reviewer pass; all critical findings resolved | ✅ closed (#49) |
 | Pixel Pad (#17) | QuickDraw drawing app; live PNG preview via drawing-watcher extfs bridge | ✅ shipped; retired in #276 |
-| Reader URL bar (#14) | URL fetch via Mac→JS request/response over extfs; request-ID correlation; AbortController | ✅ shipped; Reader retired in #276 (host-side `shared-poller.ts` still runs) |
+| Reader URL bar (#14) | URL fetch via Mac→JS request/response over extfs; request-ID correlation; AbortController | ✅ shipped; retired in #276 |
 | Markdown Viewer (#9) | Reads .md from :Shared:, renders with C Markdown parser | ✅ shipped; retired in #276 (`wasm-mdpad` covers Markdown now) |
 | Ethernet relay (#15) | Opt-in AppleTalk zone networking via ?zone=; SPSC ring SAB; Cloudflare DO relay in worker/ | ✅ shipped |
 | Epic #12 — Real Mac TCP/IP via relay | Closed after review (architecture wrong + ToS violation) | ❌ closed |

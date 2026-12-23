@@ -469,17 +469,29 @@ export function confirmLinkOverwrite(filename: string, projectLabel: string): bo
   );
 }
 
+/** Files the last migration couldn't refresh, as `fileKey`s. */
+const KEY_PENDING_REFRESH = "cvm:pending-refresh";
+
 /**
  * Smart bundle migration: instead of wiping all stored files when the
  * bundle version changes, only update files the user hasn't edited.
  * Files where `hash(user content) !== seedHash` are preserved untouched.
  *
- * Returns the count of files that were preserved (user has edits).
+ * `only` limits the run to those files (`fileKey`s).
+ *
+ * Returns how many files were preserved (user has edits), and which ones
+ * couldn't be refreshed and should be retried on the next visit.
  */
-async function smartMigrateFiles(baseUrl: string): Promise<number> {
+async function smartMigrateFiles(
+  baseUrl: string,
+  only?: ReadonlySet<string>,
+): Promise<{ preservedCount: number; pending: string[] }> {
   let preservedCount = 0;
+  const pending: string[] = [];
   for (const project of SAMPLE_PROJECTS) {
     for (const filename of project.files) {
+      const key = fileKey(project.id, filename);
+      if (only && !only.has(key)) continue;
       const stored = await readWithRetry(() =>
         readFileResult(project.id, filename),
       );
@@ -502,12 +514,17 @@ async function smartMigrateFiles(baseUrl: string): Promise<number> {
         if (await writeFile(project.id, filename, newBundled.content)) {
           await recordSeedHash(project.id, filename, newBundled.content);
         }
+      } else if (newBundled.status === "error") {
+        // Keep the old copy — better than an empty editor — and retry next
+        // visit. Recording its hash means edits made before then are
+        // recognised, even if the file never had a seed hash.
+        await recordSeedHash(project.id, filename, stored.content);
+        pending.push(key);
       }
-      // If fetch failed (or the file is no longer bundled), keep the
-      // existing content — better than an empty editor.
+      // `missing`: no longer bundled, so there is nothing to refresh to.
     }
   }
-  return preservedCount;
+  return { preservedCount, pending };
 }
 
 /**
@@ -525,9 +542,18 @@ export async function initPersistence(
   await openDb();
   if (!persistent) return { persistent: false, preservedCount: 0 };
   const stored = await readUiState<string>(KEY_BUNDLE_VERSION);
+  const leftOver = await readUiState<string[]>(KEY_PENDING_REFRESH);
+  const retry = Array.isArray(leftOver) && leftOver.length > 0;
   let preservedCount = 0;
-  if (stored !== BUNDLE_VERSION) {
-    preservedCount = await smartMigrateFiles(baseUrl);
+  if (stored !== BUNDLE_VERSION || retry) {
+    const result = await smartMigrateFiles(
+      baseUrl,
+      stored === BUNDLE_VERSION ? new Set(leftOver) : undefined,
+    );
+    preservedCount = result.preservedCount;
+    if (retry || result.pending.length > 0) {
+      await writeUiState(KEY_PENDING_REFRESH, result.pending);
+    }
     await writeUiState(KEY_BUNDLE_VERSION, BUNDLE_VERSION);
   }
   return { persistent, preservedCount };

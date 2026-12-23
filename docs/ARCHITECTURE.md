@@ -31,7 +31,7 @@ present and a relay base URL was compiled in.
   |   - HEAD-checks chunked manifest                             |
   |   - spawns Web Worker (type:'module')                        |
   |   - rAF loop: SAB framebuffer -> putImageData                |
-  |   - console pane, URL-request poller                         |
+  |   - console pane                                             |
   |   - optional ?zone=<name> -> EthernetZoneProvider            |
   |       |                              |                       |
   |       | postMessage({ start }); worker pushes console_data   |
@@ -176,29 +176,6 @@ main loop is running, the worker never reads messages sent to it. The
 same primitive carries the `cvm_log()` debug console below, and was built
 for the URL-bar request/response channel (Reader, #14). Pixel Pad's drawing
 export (#17) used it too, before Pixel Pad retired in #276.
-
-### Mac → JS: URL bar request/response
-
-This one polls, so with the current emulator core its messages go
-unanswered. Nothing depends on it today; push from the worker instead if
-you revive it.
-
-Reader (retired in #276) was the only app that used this, but the host
-side still runs: `emulator-loader.ts` starts `shared-poller.ts` on
-every boot. Reader's URL bar used `:Unix:__url-request.txt` as a request inbox. The
-Mac writes `<requestId>\n<url>\n` via `FSWrite`; `shared-poller.ts`
-asks the worker to `poll_url_request` every 500 ms. When a request
-appears, the main thread fetches the URL, cancelling any older in-flight
-fetch with an `AbortController`, and writes the HTML response to
-`:Unix:__url-result-<id>.html`. Reader polled for that exact filename and
-read it when it appeared. The request ID is load-bearing: it correlates
-replies and prevents stale responses from a previous URL from being
-misread as the current one.
-
-The fetch runs on the host page, not in the worker. BasiliskII spends
-long stretches in `Atomics.wait`; a worker-local `fetch()` needs
-microtasks to resolve, so the worker can starve its own network
-promises. Let the main thread own the network.
 
 ### Mac → JS: `cvm_log()` debug console
 
