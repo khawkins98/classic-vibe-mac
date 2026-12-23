@@ -45,6 +45,7 @@ new dated section.
 
 ### Fixed
 
+- The Mac starts on a first visit to the site. About half of first visits needed a manual reload ([#388](https://github.com/khawkins98/classic-vibe-mac/pull/388)).
 - Build & Run no longer stays locked until reload when the Mac can't start ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Quick clicks, trackpad taps and touch taps register on the Mac, and land where you tapped ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - The whole Mac screen fits its window. The Mac's menu bar was cut off ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
