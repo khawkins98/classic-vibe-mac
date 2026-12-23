@@ -94,7 +94,7 @@ export function renderShell(persistent: boolean, preservedCount: number): string
         </button>
         <button type="button" id="cvm-pg-share"
                 class="cvm-pg-iconbtn"
-                title="Copy a shareable URL that opens this project + your current edits in any browser">
+                title="Copy a link that opens this sample file, with your edits, in any browser">
           <span class="cvm-pg-iconbtn__icon" aria-hidden="true">${ICON_SHARE}</span>
           <span class="cvm-pg-iconbtn__label">Share</span>
         </button>

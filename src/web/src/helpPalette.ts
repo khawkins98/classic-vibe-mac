@@ -14,6 +14,7 @@
 // projectPicker.ts for the trail) so we reach for the global at runtime.
 import "winbox/dist/winbox.bundle.min.js";
 import { enableShade, enableWindowA11y } from "./winboxChrome";
+import { SAMPLE_PROJECTS } from "./playground/types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const WinBox: any = (globalThis as any).WinBox;
@@ -57,7 +58,7 @@ const HELP_HTML = /* html */ `
   <ol>
     <li>Pick a project in the <strong>Project</strong> pane on the
         left, or open <em>File → Open Project…</em> for a richer
-        picker. 21 samples ship — a Toolbox-surface ladder from
+        picker. ${SAMPLE_PROJECTS.length} samples ship — a Toolbox-surface ladder from
         <strong>Wasm Hello</strong> (DrawString) up through a small
         word processor, an analog clock, a paint app, a file I/O
         round-trip via StandardGetFile, multi-window dispatch with
@@ -65,8 +66,9 @@ const HELP_HTML = /* html */ `
     <li>Edit the source in the center editor. Edits save automatically
         to your browser (IndexedDB).</li>
     <li>Click <em>Build &amp; Run</em>. The page compiles your changes
-        in-browser and the Mac in the top-right reboots with your
-        edits in ~1 second.</li>
+        in-browser and the Mac in the top-right reboots with a disk
+        named after your project on its desktop.</li>
+    <li>Double-click that disk, then double-click the app inside it.</li>
     <li>Compiler stage timings + identity stamps appear in the
         <em>Output</em> panel (bottom right). <em>Special → Reboot
         Mac</em> re-launches the last build without recompiling.</li>
@@ -94,17 +96,21 @@ const HELP_HTML = /* html */ `
     <li><strong>Top-right:</strong> The Mac. Live preview of whatever
         your edits build.</li>
     <li><strong>Bottom-right:</strong> Output panel — Build log
-        (cc1 / as / ld / Elf2Mac timings) and Console (DebugStr
-        capture, coming soon).</li>
+        (cc1 / as / ld / Elf2Mac timings) and Console (whatever your
+        app prints with <code>cvm_log()</code>).</li>
   </ul>
 
   <h3>Save / share your work</h3>
   <p>
-    <em>Download .zip</em> on the Playground toolbar packages your
+    <em>Download</em> on the Playground toolbar packages your
     current project's files for offline editing or sharing. <em>Open
-    project… → Open .zip…</em> accepts a zip back — overwrites the
-    matching project's files in your browser. The two round-trip
-    cleanly.
+    project… → Open .zip…</em> opens one, in this browser or a
+    friend's. If you already have that project, its files are replaced
+    by the ones in the zip.
+  </p>
+  <p>
+    <em>Share</em> copies a link to one file of a built-in sample, with
+    your edits. For a project of your own, send the zip.
   </p>
   <p>
     <em>Reset</em> on the Playground toolbar discards your in-browser
@@ -182,23 +188,17 @@ const HELP_HTML = /* html */ `
 
   <h3>Deeper reading</h3>
   <ul>
-    <li><a href="https://github.com/khawkins98/classic-vibe-mac/blob/main/README.md" target="_blank">README</a> — three reader paths (what / how / build on)</li>
+    <li><a href="https://github.com/khawkins98/classic-vibe-mac/blob/main/docs/HANDBOOK.md" target="_blank">Handbook</a> — every button, menu and shortcut in detail</li>
+    <li><a href="https://github.com/khawkins98/classic-vibe-mac/blob/main/docs/TROUBLESHOOTING.md" target="_blank">Troubleshooting</a> — what to try when something breaks</li>
     <li><a href="https://github.com/khawkins98/classic-vibe-mac/blob/main/docs/HOW-IT-WORKS.md" target="_blank">HOW-IT-WORKS.md</a> — guided tour from URL to running Mac</li>
     <li><a href="https://github.com/khawkins98/classic-vibe-mac/blob/main/docs/ARCHITECTURE.md" target="_blank">ARCHITECTURE.md</a> — boot pipeline, SharedArrayBuffer layout, chunked disks</li>
     <li><a href="https://github.com/khawkins98/wasm-retro-cc" target="_blank">wasm-retro-cc</a> — the wasm toolchain itself (sibling repo)</li>
     <li><a href="https://github.com/khawkins98/classic-vibe-mac/blob/main/LEARNINGS.md" target="_blank">LEARNINGS.md</a> — 7 Key Stories + dated gotcha log</li>
   </ul>
 
-  <h3>Roadmap</h3>
   <p>
-    Forward-looking work: multi-file C support + mixed C + .r in a
-    single project (<a href="https://github.com/khawkins98/classic-vibe-mac/issues/100" target="_blank">#100</a>),
-    PowerPC / Mac OS 8-9 investigation
-    (<a href="https://github.com/khawkins98/classic-vibe-mac/issues/98" target="_blank">#98</a>),
-    Musashi 68k harness expansion
-    (<a href="https://github.com/khawkins98/classic-vibe-mac/issues/89" target="_blank">#89</a>),
-    full IDE retool (this one —
-    <a href="https://github.com/khawkins98/classic-vibe-mac/issues/104" target="_blank">#104</a>).
+    Found a bug or have an idea? See the
+    <a href="https://github.com/khawkins98/classic-vibe-mac/issues" target="_blank">open issues</a>.
   </p>
 
   <p class="cvm-help__credit">

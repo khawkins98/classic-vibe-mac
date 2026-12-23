@@ -17,6 +17,7 @@ new dated section.
 ### Added
 
 - Opening a share link, or a hand-over from wasm-retro-cc, asks before replacing edits you've saved to that file ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- Opening a `.zip` asks before replacing files you've edited ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - `.zip` exports of duplicated projects can be opened in another browser, which recreates the project ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Reset now works on duplicated projects, restoring from the sample they came from ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
 - CI checks PR titles for Conventional Commits and typechecks `src/web` ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
@@ -26,6 +27,9 @@ new dated section.
 
 ### Changed
 
+- Duplicated projects get their own app name on the Mac, instead of the sample's ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- Share explains what the link includes, and points to Download for projects and files of your own. Those links never worked in anyone else's browser ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- The README is under a third of its former length and organised by what you want to do ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - CI builds the boot disk without the Retro68 container, and a failed boot disk now blocks the deploy ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Sample source files are discovered automatically from `src/app/wasm-*/`; `SEED_FILES` is gone ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
 - One resource-fork merger with explicit precedence replaces the two that disagreed ([#362](https://github.com/khawkins98/classic-vibe-mac/pull/362)).
@@ -42,6 +46,11 @@ new dated section.
 ### Fixed
 
 - Build & Run no longer stays locked until reload when the Mac can't start ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- Quick clicks, trackpad taps and touch taps register on the Mac, and land where you tapped ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- The whole Mac screen fits its window. The Mac's menu bar was cut off ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- The notice about browser-reserved shortcuts no longer shows in browsers that don't need it ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- Opening a link to a project you don't have says so, instead of showing Wasm Hello ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
+- Outdated on-screen text, including features marked "coming" that already work ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - The Debug Console shows `cvm_log()` output from the running Mac, including after a reboot. Before, nothing your app logged ever arrived ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - A dropped connection no longer corrupts the running Mac's disk. Failed reads are retried, and if that doesn't help the Mac stops with an explanation ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Work opened from a `.zip` or handed over from wasm-retro-cc is no longer replaced by the stock sample after a site update. Sample files saved before the app tracked edits are now kept too, so use Reset to get their latest version ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).

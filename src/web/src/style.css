@@ -552,6 +552,10 @@ body.cvm-paused .emulator-canvas {
     inset 1px 1px 0 0 var(--highlight),
     inset -1px -1px 0 0 var(--shadow);
 }
+/* The rule above sets display, which would otherwise beat [hidden]. */
+.cvm-mac-reserved-keys-note[hidden] {
+  display: none;
+}
 .cvm-mac-reserved-keys-note__icon {
   flex: 0 0 auto;
   font-size: 14px;
@@ -1706,6 +1710,14 @@ body.cvm-paused .emulator-canvas {
     flex: 1 1 auto;
     min-height: 0;
     padding: 4px;
+  }
+  /* Fit the whole Mac screen, or its menu bar gets cropped. */
+  .cvm-pane-mac .emulator-mount {
+    height: 100%;
+    min-height: 0;
+  }
+  .cvm-pane-mac .emulator-canvas {
+    max-height: 100%;
   }
 
   /* Editor pane: CodeMirror needs to flex to fill the body. */

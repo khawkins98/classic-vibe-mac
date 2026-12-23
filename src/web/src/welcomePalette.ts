@@ -86,6 +86,9 @@ export function maybeShowFirstRunWelcome(): void {
   let seen = false;
   try { seen = localStorage.getItem(FLAG_KEY) === "1"; } catch { /* ignore */ }
   if (seen) return;
+  // Someone following a link came for that project, and any message about
+  // it would be hidden behind the modal.
+  if (new URLSearchParams(window.location.search).has("p")) return;
   // Defer one tick so the playground's project dropdown is wired up
   // before the user can click a "Try this" button.
   setTimeout(openWelcome, 0);
@@ -165,9 +168,9 @@ function welcomeHtml(): string {
   </div>
 
   <p class="cvm-welcome__footnote">
-    There are 26 samples on the shelf — the picker on the left has the
+    There are ${SAMPLE_PROJECTS.length} samples on the shelf — the picker on the left has the
     full list once you're inside. Need a hand?
-    <a href="https://github.com/khawkins98/classic-vibe-mac/blob/main/README.md" target="_blank">README</a> ·
+    <a href="https://github.com/khawkins98/classic-vibe-mac/blob/main/docs/HANDBOOK.md" target="_blank">Handbook</a> ·
     <a href="https://github.com/khawkins98/classic-vibe-mac/blob/main/docs/HOW-IT-WORKS.md" target="_blank">How it works</a>.
   </p>
 
@@ -212,7 +215,7 @@ function idToCardHtml(id: string): string {
 function blurbFor(id: string): string {
   switch (id) {
     case "wasm-hello":
-      return "The absolute floor: one DrawString in a window. Read this first to see how small a Mac app can be.";
+      return "The absolute floor: one line of text drawn on the Mac's desktop. Read this first to see how small a Mac app can be.";
     case "wasm-mdpad":
       return "Split-pane Markdown editor with live preview. Modern format, classic chrome — type left, see rendered Markdown right.";
     case "wasm-bounce":

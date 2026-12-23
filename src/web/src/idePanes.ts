@@ -100,8 +100,7 @@ function filesHtml(): string {
           Open project…
         </button>
         <p class="cvm-files__hint">
-          Multi-file projects + .zip import coming with
-          <a href="https://github.com/khawkins98/classic-vibe-mac/issues/100">#100</a>.
+          Also opens a <strong>.zip</strong> you downloaded from here.
         </p>
       </div>
     </div>

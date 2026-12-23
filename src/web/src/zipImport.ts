@@ -18,6 +18,9 @@
  * matches how IDE project imports usually behave (a partial export is
  * still a useful overlay).
  *
+ * If a file in the zip would replace edits the user has saved, we ask
+ * first; Cancel leaves the whole project alone.
+ *
  * Unknown / extraneous entries (e.g. a README.md added by the user, or
  * entries from a different project) are logged and skipped, never
  * silently merged.
@@ -35,6 +38,7 @@ import {
   addUserProject,
   isUserFilename,
   writeFile,
+  wouldOverwriteEdits,
   writeUserFile,
 } from "./playground/persistence";
 import { PROJECT_META_FILENAME, parseProjectMeta } from "./playground/projectMeta";
@@ -142,6 +146,19 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
         continue;
       }
     }
+    if (!recreate) {
+      const replaced: string[] = [];
+      for (const { filename, entry } of files) {
+        if (!project.files.includes(filename) && !isUserFilename(filename)) continue;
+        if (await wouldOverwriteEdits(project.id, filename, await entry.async("string"))) {
+          replaced.push(filename);
+        }
+      }
+      if (replaced.length > 0 && !confirmZipOverwrite(replaced, project.label)) {
+        result.filesSkipped.push(...files.map((f) => `${projectId}/${f.filename}`));
+        continue;
+      }
+    }
     const importedBefore = result.filesImported.length;
     let writeFailed = false;
     for (const { filename, entry } of files) {
@@ -186,6 +203,15 @@ export async function importZipFile(file: Blob): Promise<ImportResult> {
 
   result.ok = result.filesImported.length > 0;
   return result;
+}
+
+function confirmZipOverwrite(filenames: string[], projectLabel: string): boolean {
+  return window.confirm(
+    `You already have "${projectLabel}", and this .zip has different versions of files you've edited:\n\n` +
+      `${filenames.join("\n")}\n\n` +
+      `Replace your saved copies with the versions from the .zip?\n\n` +
+      `Cancel keeps yours. To keep both, cancel, choose File → Duplicate as new project… and then open the .zip again.`,
+  );
 }
 
 /** Trigger an `<input type="file">` and resolve to the chosen File (or null). */

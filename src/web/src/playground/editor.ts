@@ -297,6 +297,20 @@ export async function mountPlayground(
     }
   }
 
+  // Projects and files the sender added exist only in their browser. Say
+  // so, rather than quietly opening something else.
+  if (
+    shareTarget &&
+    (shareTarget.projectId !== current.project ||
+      (shareTarget.filename && !initialProject.files.includes(shareTarget.filename)))
+  ) {
+    setStatus(
+      statusEl,
+      "This link is for a project or file that isn't in this browser. Ask the sender to click Download and send you the .zip, then choose File → Open .zip…",
+      "err",
+    );
+  }
+
   let cursorTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleCursorSave() {
     if (cursorTimer) clearTimeout(cursorTimer);
@@ -638,8 +652,10 @@ export async function mountPlayground(
     }
   });
 
-  // Share — copy a URL that opens this project + the user's current
-  // edits in any browser. If the encoded URL would exceed our size cap
+  // Share — copy a URL that opens this file with the user's current
+  // edits in any browser. A link carries one file, and only samples
+  // exist in every browser, so projects and files the user added need
+  // the .zip instead. If the encoded URL would exceed our size cap
   // we silently downgrade to a pointer-only link and surface that in
   // the status bar so the user knows the receiver won't see their
   // edits (they should download the .zip and share that instead).
@@ -649,6 +665,15 @@ export async function mountPlayground(
       try {
         const content = view.state.doc.toString();
         const { project: projectId, filename } = current;
+        const sample = SAMPLE_PROJECTS.find((p) => p.id === projectId);
+        if (!sample?.files.includes(filename)) {
+          setStatus(
+            statusEl,
+            `Links only work for the built-in samples. To send ${sample ? "a file you added" : "a project of your own"}, click Download and share the .zip.`,
+            "info",
+          );
+          return;
+        }
         await flushSave();
         const built = await buildShareUrl(projectId, filename, content);
         try {
@@ -656,8 +681,10 @@ export async function mountPlayground(
           setStatus(
             statusEl,
             built.truncated
-              ? "Link copied — file too big for URL encoding; shared pointer only (receiver gets the sample, not your edits)."
-              : "Share link copied to clipboard.",
+              ? `Link copied, but ${filename} is too big to fit in it, so it opens the original sample. To send your edits, click Download and share the .zip.`
+              : session.getProject().files.length > 1
+                ? `Link copied with your ${filename}. Other files you changed aren't included; click Download to send them all.`
+                : `Link copied with your ${filename}.`,
             built.truncated ? "info" : "ok",
           );
         } catch {

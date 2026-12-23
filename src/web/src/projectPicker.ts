@@ -267,15 +267,9 @@ function renderPickerHtml(currentProjectId: string): string {
               title="Restore a project from a .zip exported by this playground">
         Open .zip…
       </button>
-      <button type="button"
-              class="cvm-picker__action"
-              disabled
-              title="Coming with cv-mac #100 (multi-file projects)">
-        New empty project…
-      </button>
       <small class="cvm-picker__note">
-        Future: multi-file scaffold, recent projects. Tracked in
-        <a href="https://github.com/khawkins98/classic-vibe-mac/issues/100" target="_blank">#100</a>.
+        To start an app of your own, open the closest sample, then choose
+        <strong>File → Duplicate as new project…</strong>
       </small>
     </div>
   `;

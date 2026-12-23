@@ -77,6 +77,7 @@ test("Download and File → Open .zip restore starter and added files in a fresh
 test("partial ZIP overlays retain existing files and accept relative archive paths", async ({ page }) => {
   await openHello(page, "/");
   await addFile(page, "keep.h", header);
+  page.on("dialog", dialog => dialog.accept()); // replace the edited copy
   const zip = new JSZip();
   zip.file("./wasm-hello/added.r", "/* imported resource */");
   const buffer = await zip.generateAsync({ type: "nodebuffer" });
@@ -94,6 +95,7 @@ test("partial ZIP overlays retain existing files and accept relative archive pat
 });
 
 test("the editor accepts input again only after an import replaces the active buffer", async ({ page }) => {
+  page.on("dialog", dialog => dialog.accept()); // replace the edited copy
   await openHello(page, "/");
   await page.locator(editor).fill("old buffer");
   const zip = new JSZip();
@@ -155,6 +157,7 @@ test("a failed file-list read keeps the previous project and its added tabs", as
 });
 
 test("an import remounts from storage if the active project cannot refresh", async ({ page }) => {
+  page.on("dialog", dialog => dialog.accept()); // replace the edited copy
   await openHello(page, "/");
   await page.locator(editor).fill("old buffer");
   await page.evaluate(() => {

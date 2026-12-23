@@ -802,6 +802,12 @@ function slugifyProjectLabel(label: string): string {
   return s.length > 0 ? s.slice(0, 24) : "project";
 }
 
+/** "Sunny Greeting" → "SunnyGreeting.bin"; undefined if nothing usable is left. */
+function outputNameFromLabel(label: string): string | undefined {
+  const name = label.replace(/[^A-Za-z0-9_-]+/g, "").slice(0, 31);
+  return name ? `${name}.bin` : undefined;
+}
+
 async function handleDuplicateProject(): Promise<void> {
   const srcId = activeProjectId();
   const src = findProject(srcId);
@@ -815,8 +821,8 @@ async function handleDuplicateProject(): Promise<void> {
   );
   if (!label || !label.trim()) return;
   const creator = window.prompt(
-    "4-letter creator code (e.g. CVMR). Uppercase ASCII, exactly 4:",
-    src.appCreator || "CVUS",
+    "Creator code: 4 characters that tell the Mac which app this is. Any 4 will do, as long as your other apps don't use them:",
+    src.appCreator === "????" ? "CVUS" : src.appCreator,
   );
   if (!creator || !/^[\x20-\x7E]{4}$/.test(creator)) {
     window.alert("Creator code must be exactly 4 printable ASCII chars.");
@@ -857,6 +863,8 @@ async function handleDuplicateProject(): Promise<void> {
     ...src,
     id,
     label: label.trim(),
+    // What the app is called on the Mac, so it isn't named after the sample.
+    outputName: outputNameFromLabel(label) ?? src.outputName,
     appCreator: creator,
     // Clone the files list so subsequent mutations to the source don't
     // leak into the duplicate.

@@ -157,3 +157,12 @@ test("source handed over from wasm-retro-cc opens, whatever was open before", as
   // Nothing was updated on this visit, so nothing should claim it was.
   await expect(page.locator(".cvm-pg-banner--info")).toHaveCount(0);
 });
+
+test("a link to a project this browser doesn't have says so", async ({ page }) => {
+  const link = new URL(process.env.CVM_BASE_URL ?? "/", "http://localhost:5173");
+  for (const search of ["?p=user-sunny-abc&f=hello.c", "?p=wasm-hello&f=message.h"]) {
+    link.search = search;
+    await page.goto(link.href);
+    await expect(page.locator("#cvm-pg-status")).toContainText("isn't in this browser");
+  }
+});

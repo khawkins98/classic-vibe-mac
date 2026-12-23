@@ -31,25 +31,27 @@
  * arrows, modifiers, return, space, escape, delete).
  */
 
+import { inputBatchLength, type InputEvent } from "./inputBatch";
 import {
   InputBufferAddresses,
   LockStates,
 } from "./emulator-worker-types";
 
 // ── Event queue ────────────────────────────────────────────────────────
-// Mirrors the EmulatorInputEvent shape from upstream common.ts. We only
-// model the events we actually generate from the browser side.
-
-type InputEvent =
-  | { type: "mousemove"; x: number; y: number }
-  | { type: "mousedown"; button: number }
-  | { type: "mouseup"; button: number }
-  | { type: "keydown"; keyCode: number; modifiers: number }
-  | { type: "keyup"; keyCode: number; modifiers: number };
+// InputEvent mirrors the EmulatorInputEvent shape from upstream common.ts.
+// We only model the events we actually generate from the browser side.
 
 let inputView: Int32Array | null = null;
 const queue: InputEvent[] = [];
 let drainScheduled = false;
+/** Shortest gap before a button change, in ms. The Mac samples the mouse
+ *  about 60 times a second: a quicker press and release (a trackpad tap)
+ *  goes unseen, and a press sent along with a move lands where the pointer
+ *  was before. */
+const MIN_BUTTON_GAP_MS = 40;
+let lastMouseAt = 0;
+let lastX = -1;
+let lastY = -1;
 
 /**
  * Hand off the SharedArrayBuffer-backed input buffer once the worker has
@@ -58,6 +60,7 @@ let drainScheduled = false;
  */
 export function setInputBuffer(buffer: SharedArrayBuffer | null): void {
   inputView = buffer ? new Int32Array(buffer) : null;
+  lastX = lastY = -1; // a restarted Mac starts with its own pointer position
   if (inputView) tryDrainQueue();
 }
 
@@ -90,25 +93,31 @@ function releaseLock(view: Int32Array): void {
  */
 function tryDrainQueue(): void {
   if (!inputView || queue.length === 0) return;
+  const length = inputBatchLength(queue);
+  const changesButton = queue
+    .slice(0, length)
+    .some((ev) => ev.type === "mousedown" || ev.type === "mouseup");
+  const wait = lastMouseAt + MIN_BUTTON_GAP_MS - performance.now();
+  if (changesButton && wait > 0) {
+    scheduleDrain(wait);
+    return;
+  }
   if (!tryAcquireLock(inputView)) {
     scheduleDrain();
     return;
   }
-  // Coalesce: only the latest mousemove matters within one cycle. Upstream
-  // common.ts updateInputBufferWithEvents does the same. Buttons collapse
-  // to "last state per button"; one key event per cycle (extras requeued).
+  // One cycle carries one mouse position, one button change and one key
+  // event; the rest stays queued for the next (see inputBatch.ts).
+  const batch = queue.splice(0, length);
+  if (batch.some((ev) => ev.type.startsWith("mouse"))) lastMouseAt = performance.now();
   let hasMousePosition = false;
   let mouseX = 0;
   let mouseY = 0;
   let mouseButtonState = -1;
   let mouseButton2State = -1;
-  let hasKeyEvent = false;
-  let keyCode = 0;
-  let keyState = 0;
-  let keyModifiers = 0;
-  const remaining: InputEvent[] = [];
+  let key: Extract<InputEvent, { type: "keydown" | "keyup" }> | undefined;
 
-  for (const ev of queue) {
+  for (const ev of batch) {
     switch (ev.type) {
       case "mousemove":
         // Take the *latest* mousemove (overwrite previous) so the cursor
@@ -129,14 +138,7 @@ function tryDrainQueue(): void {
         break;
       case "keydown":
       case "keyup":
-        if (hasKeyEvent) {
-          remaining.push(ev);
-          break;
-        }
-        hasKeyEvent = true;
-        keyCode = ev.keyCode;
-        keyState = ev.type === "keydown" ? 1 : 0;
-        keyModifiers = ev.modifiers;
+        key = ev;
         break;
     }
   }
@@ -151,23 +153,19 @@ function tryDrainQueue(): void {
   // distinguishes -1 (no change) from 0 (released) for button transitions.
   inputView[InputBufferAddresses.mouseButtonStateAddr] = mouseButtonState;
   inputView[InputBufferAddresses.mouseButton2StateAddr] = mouseButton2State;
-  if (hasKeyEvent) {
+  if (key) {
     inputView[InputBufferAddresses.keyEventFlagAddr] = 1;
-    inputView[InputBufferAddresses.keyCodeAddr] = keyCode;
-    inputView[InputBufferAddresses.keyStateAddr] = keyState;
-    inputView[InputBufferAddresses.keyModifiersAddr] = keyModifiers;
+    inputView[InputBufferAddresses.keyCodeAddr] = key.keyCode;
+    inputView[InputBufferAddresses.keyStateAddr] = key.type === "keydown" ? 1 : 0;
+    inputView[InputBufferAddresses.keyModifiersAddr] = key.modifiers;
   }
 
   releaseLock(inputView);
 
-  queue.length = 0;
-  if (remaining.length) {
-    queue.push(...remaining);
-    scheduleDrain();
-  }
+  if (queue.length) scheduleDrain();
 }
 
-function scheduleDrain(): void {
+function scheduleDrain(delay = 0): void {
   if (drainScheduled) return;
   drainScheduled = true;
   // setTimeout(0) yields to the worker so it can flip the lock back. Same
@@ -175,7 +173,7 @@ function scheduleDrain(): void {
   setTimeout(() => {
     drainScheduled = false;
     tryDrainQueue();
-  }, 0);
+  }, delay);
 }
 
 /**
@@ -213,6 +211,12 @@ export function signalEthernetInterrupt(): void {
 }
 
 function enqueue(ev: InputEvent): void {
+  if (ev.type === "mousemove") {
+    // Already there: sending it again would only hold up the next click.
+    if (ev.x === lastX && ev.y === lastY) return;
+    lastX = ev.x;
+    lastY = ev.y;
+  }
   queue.push(ev);
   tryDrainQueue();
 }

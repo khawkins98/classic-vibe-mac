@@ -293,14 +293,13 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       // than before?" diagnostic glances.
       setStatus(
         statusEl,
-        `Done in ${totalMs.toFixed(0)}ms (${formatBytes(result.bytes!.length)}) — double-click "${volName}" on the desktop.`,
+        `Done in ${totalMs.toFixed(0)}ms (${formatBytes(result.bytes!.length)}) — on the Mac, open the "${volName}" disk and double-click your app.`,
         "ok",
       );
 
       // Populate the build context for the explainer modal.
       lastBuildCtx = {
         appName: fname,
-        rezFile: current.filename,
         totalMs,
         volumeName: volName,
       };

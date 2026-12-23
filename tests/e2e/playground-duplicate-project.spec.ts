@@ -53,6 +53,7 @@ test("a duplicated project's .zip restores it here and in another browser", asyn
 
   // Same browser: overlays the existing project.
   await page.locator(editor).fill("changed since the export");
+  page.once("dialog", (dialog) => dialog.accept());
   expect(await openZip(page, zip)).toContain("Imported 1 file");
   await expect(page.locator(editor)).toHaveText("int main(void) { return 7; }");
 
@@ -93,4 +94,42 @@ test("a .zip for an unknown project without a description adds nothing", async (
   const outcome = await openZip(page, { name: "old.zip", mimeType: "application/zip", buffer });
   expect(outcome).toContain("doesn't describe it");
   await expect(page.locator('#cvm-pg-project option[value^="user-"]')).toHaveCount(0);
+});
+
+test("opening a .zip asks before replacing saved edits, and Cancel keeps them", async ({ page }) => {
+  const id = await duplicate(page, "wasm-hello", "Sunny Greeting");
+  await page.locator(editor).fill("version one");
+  await expect(page.getByRole("tab", { name: "hello.c", exact: true })).toHaveCount(1);
+  const zip = new JSZip();
+  zip.file(`${id}/hello.c`, "a friend's version");
+  const upload = { name: "theirs.zip", mimeType: "application/zip", buffer: await zip.generateAsync({ type: "nodebuffer" }) };
+
+  let accept = false;
+  const messages: string[] = [];
+  page.on("dialog", (dialog) => {
+    messages.push(dialog.message());
+    return accept ? dialog.accept() : dialog.dismiss();
+  });
+  expect(await openZip(page, upload)).toContain("Import cancelled");
+  await expect(page.locator(editor)).toHaveText("version one");
+  expect(messages[0]).toContain("hello.c");
+
+  accept = true;
+  expect(await openZip(page, upload)).toContain("Imported 1 file");
+  await expect(page.locator(editor)).toHaveText("a friend's version");
+  // The same .zip again changes nothing, so there's no question.
+  const asked = messages.length;
+  await openZip(page, upload);
+  expect(messages).toHaveLength(asked);
+});
+
+test("a duplicated project is named after itself on the Mac, and Share points to the .zip", async ({ page }) => {
+  const id = await duplicate(page, "wasm-hello", "Sunny Greeting");
+  const download = page.waitForEvent("download");
+  await page.locator("#cvm-pg-download").click();
+  const zip = await JSZip.loadAsync(await readFile(await (await download).path()));
+  expect(JSON.parse(await zip.file(`${id}/cvm-project.json`)!.async("string")).outputName).toBe("SunnyGreeting.bin");
+
+  await page.locator("#cvm-pg-share").click();
+  await expect(page.locator("#cvm-pg-status")).toContainText("click Download and share the .zip");
 });
