@@ -18,7 +18,7 @@ offline splice repro).
 
 | Symptom | Root cause | Fix |
 |---------|-----------|-----|
-| Page loads chrome but no canvas; console shows `SharedArrayBuffer is not defined` or COOP/COEP error | Not in a cross-origin-isolated context | Dev: use `npm run dev` (Vite sets headers). Prod: hard-reload twice to let `coi-serviceworker` install. |
+| Page loads chrome but no canvas; console shows `SharedArrayBuffer is not defined` or COOP/COEP error | Not in a cross-origin-isolated context | Dev: use `npm run dev` (Vite sets headers). Prod: reload normally once. A hard reload bypasses `coi-serviceworker`, so it won't help. |
 | Mac canvas only shows "Welcome to Macintosh — Pick a project and Build & Run" | Expected. The Mac boots on demand (#279), not on page load | Pick a project and click **Build & Run**. After the first build, the menubar "Reboot Mac" item reboots with the last-built disk. |
 | BasiliskII bombs at boot: "unimplemented trap" dialog | Wrong `modelid` pref or a stale/broken boot disk | Check `modelid 30` in `emulator-worker.ts`; re-pull the CI artifact (or re-run `scripts/build-boot-disk.sh` locally). |
 | Edited sample doesn't appear after Build & Run | Tab is running a stale bundle, or the browser cached the boot disk | Hard-reload (`Cmd-Shift-R`); disable cache in DevTools during dev. Compare `bundleVersion` / `toolchainVersion` in the `[cvm] build` console line. |
@@ -52,9 +52,10 @@ You're not in a cross-origin-isolated context. Two cases:
 - **Production (GitHub Pages).** GH Pages can't set custom headers, so
   we ship a `coi-serviceworker.min.js` that re-fetches the page and
   injects the COOP/COEP headers on the way back. **The first load is
-  expected to be in the wrong state and reload itself once.** A
-  forced reload (Cmd-Shift-R) on the second visit confirms COI is
-  installed. See `LEARNINGS.md` (2026-05-08, GH Pages COOP/COEP).
+  expected to be in the wrong state and reload itself once.** To check
+  it worked, run `crossOriginIsolated` in the browser console: it should
+  be `true`. Reload normally if not, since a forced reload (Cmd-Shift-R)
+  bypasses the service worker. See `LEARNINGS.md` (2026-05-08, GH Pages COOP/COEP).
 
 If `coi-serviceworker` ever proves unreliable, move to a host that
 can set the response headers natively: Cloudflare Pages (`_headers`)
