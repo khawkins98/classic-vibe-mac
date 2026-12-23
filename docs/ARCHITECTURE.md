@@ -87,7 +87,8 @@ Welcome placeholder, ready for Build & Run."
 
 1. **First navigation** lands on `index.html`. `coi-serviceworker.min.js`
    loads as a non-module `<script>` at the top of `<head>`, registers a
-   service worker, and triggers exactly one page reload. The second
+   service worker, waits for it to become active, and triggers exactly
+   one page reload. The second
    navigation is cross-origin isolated — `crossOriginIsolated === true`,
    `SharedArrayBuffer` constructable. Vite dev sets COOP/COEP itself
    (`Cross-Origin-Opener-Policy: same-origin`,
