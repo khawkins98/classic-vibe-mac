@@ -36,6 +36,20 @@ test("project + filename only (no content)", async () => {
   });
 });
 
+test("a link that unpacks to a huge file is loaded without its content", async () => {
+  const { url: u, truncated } = await buildShareUrl(
+    "snake", "snake.c", "a\n".repeat(600_000), BASE,
+  );
+  assert.equal(truncated, false);
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal((await parseShareUrl(searchOf(u))).content, undefined);
+  } finally {
+    console.warn = warn;
+  }
+});
+
 test("filename is optional", async () => {
   const { url: u } = await buildShareUrl("reader", undefined, undefined, BASE);
   assert.equal(u, `${BASE}?p=reader`);

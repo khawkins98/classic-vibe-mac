@@ -106,15 +106,22 @@ export function mountSourceNav(deps: SourceNavDeps): SourceNav {
     // Match `<type> <name>(`-shape prototypes at line start. Skip macros
     // (#define / # at line start) + obvious non-decls. False positives
     // are OK — this is for navigation, not parsing.
-    const re = /^\s*(?:(?:static|extern|pascal|inline)\s+)?[A-Za-z_][\w*\s]*?\s+(\*?)([A-Za-z_]\w*)\s*\(/gm;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(text)) !== null) {
-      const [, , name] = m;
+    //
+    // Scanned by hand, a line at a time: a single regex over the whole
+    // file backtracked badly enough for a short share link to freeze the tab.
+    text.split("\n").forEach((raw, i) => {
+      const paren = raw.indexOf("(");
+      if (paren < 0) return;
+      const head = raw.slice(0, paren).trim();
+      let start = head.length;
+      while (start > 0 && /\w/.test(head[start - 1]!)) start--;
+      const name = head.slice(start);
+      const type = head.slice(0, start);
+      if (!/^[A-Za-z_]/.test(name) || !/^[A-Za-z_][\w*\s]*$/.test(type)) return;
       // Filter out C keywords that look like func names. Cheap allowlist.
-      if (/^(if|for|while|switch|return|sizeof|typedef)$/.test(name)) continue;
-      const line = deps.getView().state.doc.lineAt(m.index).number;
-      out.push({ label: name, line });
-    }
+      if (/^(if|for|while|switch|return|sizeof|typedef)$/.test(name)) return;
+      out.push({ label: name, line: i + 1 });
+    });
     return out;
   }
 
@@ -180,12 +187,15 @@ export function mountSourceNav(deps: SourceNavDeps): SourceNav {
     // the */ terminator. Whitespace between marker and number is
     // tolerated; trailing whitespace in the body is trimmed by the
     // post-process below.
-    const re = /\/\*\s*@cvm-step\s+(\d+)\s*:\s*([\s\S]*?)\*\//g;
+    const re = /\/\*\s*@cvm-step\s+(\d+)\s*:/g;
     const out: Array<{ n: number; label: string; line: number }> = [];
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
       const n = parseInt(m[1]!, 10);
-      const body = m[2]!.replace(/\s+/g, " ").trim();
+      const end = text.indexOf("*/", re.lastIndex);
+      if (end < 0) break; // unterminated comment
+      const body = text.slice(re.lastIndex, end).replace(/\s+/g, " ").trim();
+      re.lastIndex = end + 2;
       const line = deps.getView().state.doc.lineAt(m.index).number;
       out.push({ n, label: body, line });
     }
