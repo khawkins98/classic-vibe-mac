@@ -60,6 +60,21 @@ function initialLayout() {
   const macH = Math.max(280, Math.floor(vh * 0.6));
   const outputH = Math.max(160, vh - macH - GAP);
   const top = MENUBAR_HEIGHT + GAP;
+  // The three columns' minimum widths need 1016px. On a tablet, put the Mac
+  // and Output below the editor instead of off the right edge. (Phones hide
+  // the build buttons; see the 720px breakpoint in style.css.)
+  if (vw > 720 && vw < 1016) {
+    const topH = Math.floor((vh - GAP * 2) / 2);
+    const bottomY = top + topH + GAP;
+    const bottomH = vh - topH - GAP * 2;
+    const macW = Math.floor((vw - GAP * 3) * 0.62);
+    return {
+      files:  { x: GAP,                 y: top,     w: filesW,                    h: topH },
+      editor: { x: GAP * 2 + filesW,    y: top,     w: vw - filesW - GAP * 3,     h: topH },
+      mac:    { x: GAP,                 y: bottomY, w: macW,                      h: bottomH },
+      output: { x: GAP * 2 + macW,      y: bottomY, w: vw - macW - GAP * 3,       h: bottomH },
+    };
+  }
   return {
     files:  { x: GAP,                                 y: top,                w: filesW,  h: vh - GAP },
     editor: { x: GAP + filesW + GAP,                  y: top,                w: editorW, h: vh - GAP },

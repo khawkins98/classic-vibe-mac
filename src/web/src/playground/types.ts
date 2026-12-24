@@ -241,6 +241,11 @@ export const SAMPLE_PROJECTS: readonly SampleProject[] = [
     appType: "APPL",
     appCreator: "CVWW",
     complexity: 1,
+    tryNext: [
+      { prompt: "Rename the window — change \"Wasm Hello\" in the WIND resource.", file: "hello.r", line: 42 },
+      { prompt: "Make the window bigger — the four numbers are top, left, bottom, right.", file: "hello.r", line: 37 },
+      { prompt: "Move the text — change MoveTo(120, 80) here and in the updateEvt case below.", file: "hello.c", line: 58 },
+    ],
   },
   {
     // wasm-snake — a playable Snake clone (cv-mac #100 Phase D demo).

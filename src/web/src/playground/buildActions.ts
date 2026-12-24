@@ -60,6 +60,16 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
   // shared wasm toolchain / emulator reboot, and the first build's
   // `finally` re-enabled the buttons while the second was still running.
   let buildInFlight = false;
+  // The last thing a build wrote to the status line, so switching projects
+  // can clear a stale result without wiping messages from elsewhere.
+  let lastStatus = "";
+  const showStatus = (message: string, kind: Parameters<typeof setStatus>[2]): void => {
+    setStatus(statusEl, message, kind);
+    lastStatus = statusEl.textContent ?? "";
+  };
+  window.addEventListener("cvm:project-changed", () => {
+    if (!buildInFlight && lastStatus && statusEl.textContent === lastStatus) showStatus("", "info");
+  });
 
   buildBtn.addEventListener("click", async () => {
     if (buildInFlight) return;
@@ -70,7 +80,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       await runBuildOnly();
     } catch (e) {
       // flushSave() (IDB write) can reject before runBuildOnly's own try.
-      setStatus(statusEl, `Build error: ${(e as Error).message}`, "err");
+      showStatus(`Build error: ${(e as Error).message}`, "err");
     } finally {
       buildInFlight = false;
       buildBtn.disabled = false;
@@ -82,7 +92,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
     await deps.flushSave();
     const proj = deps.getProject();
 
-    setStatus(statusEl, "Compiling…", "info");
+    showStatus("Compiling…", "info");
     dispatchBuildPhase({
       phase: "preparing",
       title: `Building ${proj.label}…`,
@@ -94,9 +104,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       if (result.ok) {
         const stampedName = withBuildTimestamp(proj.outputName);
         dispatchBuildPhase({ phase: "packaging" });
-        setStatus(
-          statusEl,
-          `Built ${stampedName} (${formatBytes(result.bytes!.length)}) in ${result.totalMs.toFixed(0)}ms — downloading.`,
+        showStatus(`Built ${stampedName} (${formatBytes(result.bytes!.length)}) in ${result.totalMs.toFixed(0)}ms — downloading.`,
           "ok",
         );
         (await loadBuildPipeline()).triggerDownload(result.bytes!, stampedName);
@@ -106,12 +114,12 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
         const msg = first
           ? `${first.severity}: ${first.message} (${first.file}:${first.line})`
           : "Build failed (no diagnostics)";
-        setStatus(statusEl, msg, "err");
+        showStatus(msg, "err");
         dispatchBuildPhase({ phase: "error", message: msg });
       }
     } catch (e) {
       const msg = (e as Error).message;
-      setStatus(statusEl, `Build error: ${msg}`, "err");
+      showStatus(`Build error: ${msg}`, "err");
       dispatchBuildPhase({ phase: "error", message: msg });
     }
   }
@@ -121,9 +129,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
   // and hand it to the emulator's boot() path.
   buildRunBtn.addEventListener("click", async () => {
     if (!hotLoad) {
-      setStatus(
-        statusEl,
-        "Build & Run isn't wired in this build (no emulator).",
+      showStatus("Build & Run isn't wired in this build (no emulator).",
         "err",
       );
       return;
@@ -146,12 +152,12 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       await deps.flushSave();
     } catch (e) {
       releaseBuildLock();
-      setStatus(statusEl, `Build & Run error: ${(e as Error).message}`, "err");
+      showStatus(`Build & Run error: ${(e as Error).message}`, "err");
       return;
     }
     const proj = deps.getProject();
     const tStart = performance.now();
-    setStatus(statusEl, "Compiling…", "info");
+    showStatus("Compiling…", "info");
     dispatchBuildPhase({
       phase: "preparing",
       title: `Building ${proj.label}…`,
@@ -165,15 +171,13 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
         const msg = first
           ? `${first.severity}: ${first.message} (${first.file}:${first.line})`
           : "Build failed (no diagnostics)";
-        setStatus(statusEl, msg, "err");
+        showStatus(msg, "err");
         dispatchBuildPhase({ phase: "error", message: msg });
         return;
       }
       const buildMs = performance.now() - tStart;
       dispatchBuildPhase({ phase: "packaging" });
-      setStatus(
-        statusEl,
-        `Built in ${buildMs.toFixed(0)}ms — patching disk…`,
+      showStatus(`Built in ${buildMs.toFixed(0)}ms — patching disk…`,
         "info",
       );
       // Fetch the empty HFS template and patch it with the new binary.
@@ -250,7 +254,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
         installCustomFloppyIcon: installIcon,
         extraFiles: extraFiles.length > 0 ? extraFiles : undefined,
       });
-      setStatus(statusEl, "Mounting disk…", "info");
+      showStatus("Mounting disk…", "info");
       dispatchBuildPhase({ phase: "mounting" });
       // Hand to emulator reboot — main.ts wired this up.
       dispatchBuildPhase({ phase: "booting" });
@@ -292,9 +296,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       // path already does this via formatBytes(); Build & Run was
       // silent on size. Useful for "is my last edit smaller / bigger
       // than before?" diagnostic glances.
-      setStatus(
-        statusEl,
-        `Done in ${totalMs.toFixed(0)}ms (${formatBytes(result.bytes!.length)}) — on the Mac, open the "${volName}" disk and double-click your app.`,
+      showStatus(`Done in ${totalMs.toFixed(0)}ms (${formatBytes(result.bytes!.length)}) — on the Mac, open the "${volName}" disk and double-click your app.`,
         "ok",
       );
 
@@ -325,7 +327,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       }
     } catch (e) {
       const msg = (e as Error).message;
-      setStatus(statusEl, `Build & Run error: ${msg}`, "err");
+      showStatus(`Build & Run error: ${msg}`, "err");
       dispatchBuildPhase({ phase: "error", message: msg });
     } finally {
       releaseBuildLock();

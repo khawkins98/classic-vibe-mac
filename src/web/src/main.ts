@@ -299,7 +299,10 @@ if (buildLogEl) {
     const idx = line.indexOf("]");
     statsBarEl.textContent =
       idx > -1 ? line.slice(idx + 1).trim() : line;
+    // Showing the bar shrinks the log, which would stop it following.
+    const wasAtBottom = isAtBottom();
     statsBarEl.hidden = false;
+    scrollToBottomIfNeeded(wasAtBottom);
   }
 
   // Proxy console.info so future cvm.* lines also land here. Don't proxy

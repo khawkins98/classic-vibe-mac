@@ -454,6 +454,10 @@ export function installBuildProgressWindow(): void {
     if (!ev) return;
     handlePhase(ev);
   }) as EventListener);
+  // A failure belongs to the project it happened in.
+  window.addEventListener("cvm:project-changed", () => {
+    if (active?.errored) active.wb.close();
+  });
 }
 
 /** Helper for buildActions.ts to fire a phase event with minimal ceremony. */

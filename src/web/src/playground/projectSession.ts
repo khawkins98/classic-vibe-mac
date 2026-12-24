@@ -221,12 +221,14 @@ export function createProjectSession(deps: ProjectSessionDeps): ProjectSession {
       : nextProject.files[0]!;
     const content = await readOrSeedFile(baseUrl, projectId, nextFile);
     if (seq !== switchSeq) return false;
+    const changed = current.project !== projectId;
     project = nextProject;
     current.project = projectId;
     current.filename = nextFile;
     deps.onBeforeOpen();
     replaceBuffer(content, deps.effectsForFile(nextFile));
     deps.onOpened();
+    if (changed) window.dispatchEvent(new Event("cvm:project-changed"));
     await writeUiState(UI_PROJECT, projectId);
     await writeUiState(UI_FILE, nextFile);
     return true;

@@ -421,6 +421,8 @@ Bonus: the main thread can use `navigator.geolocation` later if we want
 real coords; the worker can't.
 
 ### 2026-05-08 — Vite dev needs `Cross-Origin-Embedder-Policy: credentialless` for cross-origin fetches
+*(Historical: dev and production both send `require-corp` now, because WebKit
+doesn't support `credentialless` and MacWeather is retired.)*
 **Context:** Even with the poller moved to the main thread (above),
 fetches to `api.open-meteo.com` were silently hanging in `npm run dev`.
 **Finding:** Vite's dev server was sending
