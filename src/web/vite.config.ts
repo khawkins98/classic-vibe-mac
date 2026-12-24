@@ -304,9 +304,27 @@ function playgroundSeedPlugin(): Plugin {
   };
 }
 
+/** The page's CSP allows `https:` connections, which doesn't cover `wss:`.
+ *  When a build configures an Ethernet relay, allow that one origin. */
+function relayCspPlugin(): Plugin {
+  let relay = "";
+  return {
+    name: "cvm-relay-csp",
+    configResolved(config) {
+      relay = String(config.env.VITE_ETHERNET_WS_BASE ?? "");
+    },
+    transformIndexHtml(html) {
+      const origin = /^wss?:\/\/[\w.:-]+/.exec(relay)?.[0];
+      return origin
+        ? html.replace("connect-src 'self' https:", `connect-src 'self' https: ${origin}`)
+        : html;
+    },
+  };
+}
+
 export default defineConfig({
   base,
-  plugins: [playgroundSeedPlugin()],
+  plugins: [playgroundSeedPlugin(), relayCspPlugin()],
   build: {
     outDir: "dist",
     emptyOutDir: true,

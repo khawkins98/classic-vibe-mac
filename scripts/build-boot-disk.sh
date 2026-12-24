@@ -203,6 +203,8 @@ elif [[ "${BOOT_DISK_SHA256}" != "${ACTUAL_SHA}" ]]; then
   echo "  got:      ${ACTUAL_SHA}" >&2
   echo "  If you intentionally bumped the pin, update BOOT_DISK_SHA256 in this script." >&2
   echo "  If not, the upstream may have changed — verify before proceeding." >&2
+  echo "  Removing cache so the next run re-downloads." >&2
+  rm -f "${CACHED_BLOB}"
   exit 1
 fi
 
