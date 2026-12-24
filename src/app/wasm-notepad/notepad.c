@@ -96,8 +96,10 @@ static void DoMenu(long sel) {
             break;
         case kMenuFile:
             if (item == kFileNew && gTE) {
+                Rect view = (**gTE).viewRect;   /* a copy: gTE's block can move */
                 TESetText("", 0, gTE);
                 TESetSelect(0, 0, gTE);
+                InvalRect(&view);               /* TESetText doesn't redraw */
             } else if (item == kFileQuit) {
                 gDone = TRUE;
             }

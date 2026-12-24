@@ -30,7 +30,7 @@ resource 'WIND' (128) {
 resource 'DLOG' (128, "greet") {
     { 100, 120, 240, 440 },  /* 140 tall × 320 wide */
     dBoxProc,                /* boxed modal dialog with no titlebar — classic */
-    invisible,               /* GetNewDialog calls ShowWindow */
+    visible,                 /* ModalDialog fails on a hidden window */
     noGoAway,
     0,
     128,                     /* DITL id */

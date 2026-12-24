@@ -39,7 +39,7 @@ resource 'WIND' (128) {
     visible,
     goAway,
     0,
-    "Wasm Hello — Phase B",
+    "Wasm Hello",
     noAutoCenter
 };
 
