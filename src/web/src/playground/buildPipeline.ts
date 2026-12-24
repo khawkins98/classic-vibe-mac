@@ -19,6 +19,6 @@ export {
   makeRetro68DefaultSizeFork,
 } from "./build";
 export { mergeResourceForks } from "./resourceForkMerger.mjs";
-export { compileToAsm } from "./cc1";
+export { compileToAsm, unmappableTextWarnings } from "./cc1";
 export { getToolchain, DEFAULT_TOOLCHAIN_ID } from "./toolchain";
 export { patchEmptyVolumeWithBinary } from "./hfs-patcher";

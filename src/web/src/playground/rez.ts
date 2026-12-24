@@ -235,6 +235,20 @@ function parseRezStderr(stderr: string, defaultFile: string): Diagnostic[] {
     const line = raw.trim();
     if (!line) continue;
 
+    // line:col: severity: msg, with no file. Rez prints "1:1" when the input
+    // ends too soon, so point at the last line, not the first.
+    const eof = line.match(/^\d+:\d+:\s*(error|warning):\s*(.*)$/);
+    if (eof) {
+      out.push({
+        file: "/in.r",
+        line: Number.MAX_SAFE_INTEGER,
+        column: 1,
+        severity: eof[1]! as "error" | "warning",
+        message: `${eof[2]!} at the end of the file (is a closing "};" missing?)`,
+      });
+      continue;
+    }
+
     // file:line:col: severity: msg
     let m = line.match(
       /^([^:]+):(\d+):(\d+):\s*(error|warning):\s*(.*)$/,

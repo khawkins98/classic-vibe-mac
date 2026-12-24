@@ -660,7 +660,7 @@ export const SAMPLE_PROJECTS: readonly SampleProject[] = [
     rezFile: "glypha3.r",
     outputName: "GlyphaIII.bin",
     appType: "APPL",
-    appCreator: "CVGl",
+    appCreator: "zade",
     complexity: 6,
   },
 ];

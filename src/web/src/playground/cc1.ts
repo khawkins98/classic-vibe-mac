@@ -751,10 +751,10 @@ export async function compileToBin(
 
 /** Warn about characters that will reach the Mac as "?". Comments don't
  *  matter, so they're ignored. */
-function unmappableTextWarnings(sources: CompileToBinSource[]): Diagnostic[] {
+export function unmappableTextWarnings(sources: CompileToBinSource[]): Diagnostic[] {
   const out: Diagnostic[] = [];
   for (const s of sources) {
-    if (!/\.(c|h)$/i.test(s.filename) || !/[^\x00-\x7f]/.test(s.content)) continue;
+    if (!/\.(c|h|r)$/i.test(s.filename) || !/[^\x00-\x7f]/.test(s.content)) continue;
     stripComments(s.content).split("\n").forEach((text, i) => {
       const bad = unmappableChars(text);
       if (bad.length === 0) return;
@@ -785,7 +785,7 @@ export function toolFailureDiagnostics(
   const found = new Map<string, Diagnostic>();
   for (const l of lines) {
     const m = l.match(
-      /(undefined reference to .*|multiple definition of [^;]*|cannot find .*|region .* overflowed.*|\bError: .*)$/,
+      /(undefined reference to .*|multiple definition of [^;]*|cannot find .*|region .* overflowed.*|\bError: .*)(?:;.*)?$/,
     );
     if (!m) continue;
     const message = m[1]!.replace(/^Error: /, "");

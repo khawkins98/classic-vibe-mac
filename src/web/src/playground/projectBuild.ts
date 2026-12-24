@@ -168,17 +168,27 @@ async function runBuildMixedCAndR(
     return cResult; // unreachable: caller guards rezFile !== null
   }
   const topSource = await readOrSeedFile(baseUrl, proj.id, proj.rezFile);
-  const { createVfs, preprocess, mapDiagnosticsToSource, compile, spliceResourceFork } =
-    await loadBuildPipeline();
+  const {
+    createVfs,
+    preprocess,
+    mapDiagnosticsToSource,
+    unmappableTextWarnings,
+    compile,
+    spliceResourceFork,
+  } = await loadBuildPipeline();
   const vfs = createVfs(baseUrl, proj.id);
   await vfs.prefetch(proj.id, proj.files);
   const pp = preprocess(topSource, proj.rezFile, vfs, {
     Rez: "1", DeRez: "0", true: "1", false: "0", TRUE: "1", FALSE: "0",
   });
   // Keep the C warnings: each call replaces every marker in the editor.
-  const soFar = [...cResult.diagnostics, ...pp.diagnostics];
+  const ownDiags = [
+    ...unmappableTextWarnings([{ filename: proj.rezFile, content: topSource }]),
+    ...pp.diagnostics,
+  ];
+  const soFar = [...cResult.diagnostics, ...ownDiags];
   setEditorDiagnostics(view, soFar, activeFile);
-  for (const d of pp.diagnostics) postBuildLogDiagnostic(d);
+  for (const d of ownDiags) postBuildLogDiagnostic(d);
   if (pp.diagnostics.some((d) => d.severity === "error")) {
     return {
       ok: false,

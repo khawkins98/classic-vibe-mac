@@ -315,9 +315,11 @@ function relayCspPlugin(): Plugin {
     },
     transformIndexHtml(html) {
       const origin = /^wss?:\/\/[\w.:-]+/.exec(relay)?.[0];
-      return origin
-        ? html.replace("connect-src 'self' https:", `connect-src 'self' https: ${origin}`)
-        : html;
+      if (!origin) return html;
+      // Anchored to the attribute: a comment in index.html quotes the policy too.
+      const policy = /(content="[^"]*connect-src 'self' https:)/;
+      if (!policy.test(html)) throw new Error("index.html has no connect-src policy to extend");
+      return html.replace(policy, `$1 ${origin}`);
     },
   };
 }

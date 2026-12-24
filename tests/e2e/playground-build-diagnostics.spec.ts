@@ -69,6 +69,27 @@ test("an added .r file is compiled, and every failed build names the right line"
   }
 });
 
+test("an unfinished .r file is reported at its end, and odd characters get a warning", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openHello(page, "int main(void) { return 0; }");
+  await addFile(page, "my.r", '#include "Multiverse.r"\nresource \'STR \' (128) {\n"a \u2192 b"');
+  await page.locator("#cvm-pg-build").click();
+  await expect(page.locator(status)).toContainText("at the end of the file");
+  await expect(page.locator(status)).toContainText("my.r:3");
+  await expect(page.locator(".cvm-buildlog__diag--warning")).toContainText("my.r:3:1");
+});
+
+test("a function defined twice is named, in the file that repeats it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openHello(page, "int helper(void) { return 1; }\nint main(void) { return helper(); }");
+  await addFile(page, "again.c", "int helper(void) { return 2; }");
+  await page.locator("#cvm-pg-build").click();
+  await expect(page.locator(status)).toContainText("multiple definition of `helper'");
+  await expect(page.locator(status)).toContainText("again.c");
+});
+
 test("a failed Rez download is retried on the next build", async ({ page }) => {
   test.setTimeout(120_000);
   await openHello(page, "int main(void) { return 0; }");
