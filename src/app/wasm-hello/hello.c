@@ -56,10 +56,10 @@ int main(void)
     FlushEvents(everyEvent, 0);
 
     /* @cvm-step 3: Actually draw the string. MoveTo positions the
-       pen at screen coordinates (100, 100); DrawString paints our
+       pen at screen coordinates (200, 200); DrawString paints our
        Pascal-string text from kHelloStr there. No window needed —
        we're drawing straight onto the desktop port. */
-    MoveTo(100, 100);
+    MoveTo(200, 200);
     DrawString(kHelloStr);
 
     /* Idle until the user clicks. *Don't* use `while (!Button())` — that

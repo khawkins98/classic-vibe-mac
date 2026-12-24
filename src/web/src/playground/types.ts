@@ -208,7 +208,7 @@ export const SAMPLE_PROJECTS: readonly SampleProject[] = [
     complexity: 1,
     tryNext: [
       { prompt: "Change the greeting text — edit the kHelloStr bytes (don't forget to update the length prefix)." },
-      { prompt: "Draw at a different spot — change MoveTo(100, 100) to MoveTo(50, 30)." },
+      { prompt: "Draw at a different spot — change MoveTo(200, 200) to MoveTo(50, 300)." },
       { prompt: "Add a second DrawString call after the first to print two lines." },
     ],
   },

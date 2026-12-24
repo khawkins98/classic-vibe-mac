@@ -36,10 +36,10 @@ int main(void) {
     InitDialogs(0);
 
     /* Draw two greetings from two different translation units. */
-    MoveTo(100, 100);
+    MoveTo(200, 200);
     greet_world();
 
-    MoveTo(100, 120);
+    MoveTo(200, 220);
     greet_named("from greet.c");
 
     /* Wait for a click, then exit. */

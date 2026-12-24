@@ -24,7 +24,7 @@ offline splice repro).
 | Edited sample doesn't appear after Build & Run | Tab is running a stale bundle, or the browser cached the boot disk | Hard-reload (`Cmd-Shift-R`); disable cache in DevTools during dev. Compare `bundleVersion` / `toolchainVersion` in the `[cvm] build` console line. |
 | Build fails: `Foo.h: No such file or directory` (a Toolbox header) | Header not in Retro68's universal interfaces (the sysroot the in-browser cc1 ships with) | Use a different umbrella header (`Windows.h`, `Quickdraw.h`, `MacTypes.h`). The shipped header list is `src/web/public/wasm-cc1/sysroot.index.json`. |
 | `hls` says "no such file or directory" for a path that exists | Mac-style HFS paths, not UNIX paths | Use `:` or empty string for root, `:System Folder:` for subdirectory — not `/`. |
-| Build & Run succeeds but app doesn't appear | App is on the secondary disk built for this Build & Run, not the boot disk; nothing auto-launches | Open the volume named after your project on the Mac desktop, then double-click the app inside. |
+| Build & Run succeeds but app doesn't appear | The app didn't open by itself, or it has already quit | Open the volume named after your project on the Mac desktop, then double-click the app inside. |
 | Build fails with "Couldn't load the build tools — … Reload the page and try again." | The tab outlived a GitHub Pages redeploy; the lazily-loaded build-pipeline chunk it references now 404s | Reload the page. (Message added in #358.) |
 | `wasm-rez-stack` unit test fails with `Maximum call stack size exceeded` on Node 24 | Node's default V8 stack is too small for the 2000-literal stress input | The test spawns `stress-wasm-rez.mjs` with `node --stack-size=2000` (#358). Pass the same flag if you run the stress script by hand. |
 | In-browser C build shows `cc1 exited rc=1` after the first successful build | cc1.wasm's static state (GCC's `decode_options`) persists across `Module.callMain` invocations — second call sees the first's `-o` flag and errors. | Fresh `Module` instance per compile call (this is what `compileToBin` already does — if you hit this in your own code, don't reuse the same cc1 Module). LEARNINGS Key Story #3. |
@@ -126,10 +126,12 @@ Build & Run doesn't touch the boot disk. Each run builds a fresh
 secondary disk in the browser: `src/web/src/playground/hfs-patcher.ts`
 patches your app into the `public/playground/empty-secondary.dsk`
 template and names the volume after your project (first 27
-characters). The Mac then reboots with that disk mounted. Nothing
-auto-launches. After the Mac boots (~1 s warm), look on the desktop
-for the volume named after your project, open it, and double-click
-your app.
+characters). The Mac then reboots with that disk mounted, and a small
+launcher in the boot disk's Startup Items opens your app. It opens
+once per build: if the Mac itself restarts, or your app quits,
+look on the desktop for the volume named after your project, open it,
+and double-click your app. With a locally built boot disk, rebuild it
+with `scripts/build-boot-disk.sh` if it predates the launcher.
 
 ### "Build fails with 'Couldn't load the build tools… reload'"
 

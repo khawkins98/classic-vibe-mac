@@ -21,7 +21,8 @@ visitor who just wants to write some classic Mac code.
 4. Click **Build & Run** in the playground toolbar. The build modal
    tracks progress; the Mac boots into System 7.5.5 with your
    sample's disk on the desktop in ~15 s cold, ~1 s warm.
-5. On the Mac, double-click the disk, then the app inside it.
+5. Your app opens by itself. To open it again, double-click the disk,
+   then the app inside it.
 6. Edit the source in the editor pane. Build & Run again — the Mac
    reboots in ~1 s with your new version on the disk.
 

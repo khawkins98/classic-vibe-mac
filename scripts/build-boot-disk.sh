@@ -124,7 +124,7 @@ mkdir -p "$(dirname "${OUTPUT}")"
 
 # --- Preflight ----------------------------------------------------------
 
-REQUIRED_TOOLS=(curl hformat hmount humount hcopy hmkdir hattrib hls)
+REQUIRED_TOOLS=(curl node hformat hmount humount hcopy hmkdir hattrib hls)
 for tool in "${REQUIRED_TOOLS[@]}"; do
   if ! command -v "${tool}" >/dev/null 2>&1; then
     echo "error: '${tool}' not found." >&2
@@ -483,6 +483,15 @@ for i in "${!BINARIES[@]}"; do
     *) echo "FATAL: ${APP_NAME_NOEXT}: copied file has type ${APP_TYPE}, expected APPL/<creator>." >&2; exit 1 ;;
   esac
 done
+
+# The launcher opens the app from the last Build & Run, which is on a second
+# disk that Startup Items can't reach (see src/app/build-launcher/launcher.c).
+# It does nothing when there is no such disk, so it goes in even with
+# NO_STARTUP_ITEMS=1.
+LAUNCHER_BIN="$(mktemp)"
+node "${SCRIPT_DIR}/build-launcher.mjs" "${LAUNCHER_BIN}"
+hcopy -m "${LAUNCHER_BIN}" ":System Folder:Startup Items:"
+rm -f "${LAUNCHER_BIN}"
 
 echo "[boot-disk] :System Folder:Startup Items: final contents:"
 hls -l ":System Folder:Startup Items:"

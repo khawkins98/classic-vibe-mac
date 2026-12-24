@@ -296,7 +296,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       // path already does this via formatBytes(); Build & Run was
       // silent on size. Useful for "is my last edit smaller / bigger
       // than before?" diagnostic glances.
-      showStatus(`Done in ${totalMs.toFixed(0)}ms (${formatBytes(result.bytes!.length)}) — on the Mac, open the "${volName}" disk and double-click your app.`,
+      showStatus(`Done in ${totalMs.toFixed(0)}ms (${formatBytes(result.bytes!.length)}) — your app opens by itself once the Mac starts. It's on the "${volName}" disk.`,
         "ok",
       );
 

@@ -50,7 +50,7 @@ const PICKER_ENTRIES: Record<string, PickerEntry> = {
   "wasm-snake": {
     emoji: "🐍",
     description:
-      "Playable Snake clone. Arrow keys steer, eat apples to grow, click to restart. A real event loop, TickCount-driven movement, QuickDraw rendering, all built in your browser.",
+      "Playable Snake clone. Press an arrow key to start and steer. Eat apples to grow. Click to restart. A real event loop, TickCount-driven movement, QuickDraw rendering, all built in your browser.",
   },
   "wasm-textedit": {
     emoji: "✏️",
