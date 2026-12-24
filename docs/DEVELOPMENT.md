@@ -31,7 +31,7 @@ System 7.5.5.
   |        |                                                     |
   |        v                                                     |
   |  Basilisk II (wasm) booted from system755-vibe.dsk,          |
-  |  floppy mounted; open it and double-click the app            |
+  |  floppy mounted; the app opens by itself                     |
   +--------------------------------------------------------------+
 ```
 

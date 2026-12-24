@@ -792,7 +792,7 @@ function injectFileAtRoot(
     dataFork: Uint8Array;
     resourceFork: Uint8Array;
   },
-): void {
+): number {
   const ab = TEMPLATE_LAYOUT.allocBlockSize;
   const mdb = readMdb(disk);
   const cnid = mdb.drNxtCNID;
@@ -859,6 +859,24 @@ function injectFileAtRoot(
     addedFiles: 1,
     assignedCNID: cnid,
   });
+  return cnid;
+}
+
+/** 'CVML' — must match kLaunchMark in src/app/build-launcher/launcher.c. */
+const LAUNCH_MARK = 0x43564d4c;
+
+/**
+ * Mark the volume so the launcher in the boot disk's Startup Items opens
+ * this app. The mark goes in drFndrInfo slots 6 and 7 (MDB offset 92, 4
+ * bytes each), which System 7 doesn't use. The launcher erases it, so each
+ * build opens by itself once.
+ */
+function markForLaunch(disk: Uint8Array, appCnid: number): void {
+  const dv = new DataView(disk.buffer, disk.byteOffset, disk.byteLength);
+  for (const mdb of [TEMPLATE_LAYOUT.mdbOffset, disk.length - 2 * 512]) {
+    dv.setUint32(mdb + 92 + 6 * 4, LAUNCH_MARK, false);
+    dv.setUint32(mdb + 92 + 7 * 4, appCnid, false);
+  }
 }
 
 /**
@@ -918,6 +936,7 @@ export function patchEmptyVolumeWithBinary(opts: PatchOptions): Uint8Array {
     dataFork: mb.dataLen > 0 ? mb.dataFork : new Uint8Array(),
     resourceFork: mb.rsrcLen > 0 ? mb.resourceFork : new Uint8Array(),
   });
+  const app = files[0];
 
   if (extraFiles && extraFiles.length > 0) {
     for (const extra of extraFiles) {
@@ -964,7 +983,8 @@ export function patchEmptyVolumeWithBinary(opts: PatchOptions): Uint8Array {
 
   // 3. Inject each file at the root in sorted order.
   for (const f of files) {
-    injectFileAtRoot(disk, f);
+    const cnid = injectFileAtRoot(disk, f);
+    if (f === app) markForLaunch(disk, cnid);
   }
 
   // 4. If installing the custom floppy icon, flip the HasCustomIcon

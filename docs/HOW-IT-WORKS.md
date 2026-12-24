@@ -71,9 +71,10 @@ cache.
 |       |                                               |
 |       v                                               |
 |  System 7.5.5 boot disk (HFS, chunked)                |
-|     :System Folder:Startup Items: (empty — visitor    |
+|     :System Folder:Startup Items: (launcher — visitor |
 |       picks a sample and clicks Build & Run; the      |
-|       compiled .bin mounts on a fresh secondary disk) |
+|       compiled .bin mounts on a fresh secondary disk  |
+|       and the launcher opens it)                      |
 +-------------------------------------------------------+
 ```
 

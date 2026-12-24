@@ -68,7 +68,8 @@ const HELP_HTML = /* html */ `
     <li>Click <em>Build &amp; Run</em>. The page compiles your changes
         in-browser and the Mac in the top-right reboots with a disk
         named after your project on its desktop.</li>
-    <li>Double-click that disk, then double-click the app inside it.</li>
+    <li>Your app opens by itself. To open it again, double-click that
+        disk, then the app inside it.</li>
     <li>Compiler stage timings + identity stamps appear in the
         <em>Output</em> panel (bottom right). <em>Special → Reboot
         Mac</em> restarts the Mac with your last build's disk, without

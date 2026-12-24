@@ -570,6 +570,26 @@ test("renameVolume: rec1 thdCName updated to new name", () => {
   assert.equal(new TextDecoder().decode(thdNameBytes), "MyDisk");
 });
 
+test("the app is marked for the boot disk's launcher in both MDBs", () => {
+  const patched = patchEmptyVolumeWithBinary({
+    templateBytes: template,
+    macBinary: syntheticAppl,
+    filename: "zebra", // sorts after the extra file, so gets the later CNID
+    extraFiles: [{
+      filename: "Apple",
+      type: 0x54455854,
+      creator: 0x3f3f3f3f,
+      dataFork: new Uint8Array([1]),
+    }],
+  });
+  const dv = new DataView(patched.buffer);
+  const firstCnid = new DataView(new Uint8Array(template).buffer).getUint32(1024 + 30);
+  for (const mdb of [1024, patched.length - 1024]) {
+    assert.equal(dv.getUint32(mdb + 116), 0x43564d4c); // 'CVML'
+    assert.equal(dv.getUint32(mdb + 120), firstCnid + 1);
+  }
+});
+
 // hfsutils round-trip — only runs if hmount is available + we got here.
 if (hfsutilsAvailable) {
   test("renameVolume: hmount reports the new volume name", () => {

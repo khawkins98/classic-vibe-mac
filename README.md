@@ -20,7 +20,7 @@ browser tab, and your code stays there unless you choose to share it.
 2. Click **Build & Run**. The first run downloads the compiler and boots
    the Mac, which takes about 15 seconds. Later runs take a second or two.
 3. A disk named after your sample appears on the Mac's desktop.
-   Double-click the disk, then double-click the app inside it.
+   Your app opens by itself.
 4. Change something in the editor and click **Build & Run** again. The
    Mac restarts with your new version on the disk.
 

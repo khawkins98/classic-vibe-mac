@@ -53,7 +53,7 @@ present and a relay base URL was compiled in.
   |  |  |       v                                          |  |  |
   |  |  |  +--------------------------------------------+ |  |  |
   |  |  |  | System 7.5.5 boot disk (HFS)              | |  |  |
-  |  |  |  |   :System Folder:Startup Items: empty      | |  |  |
+  |  |  |  |   :System Folder:Startup Items: launcher   | |  |  |
   |  |  |  |     (sample's .bin lives on a secondary    | |  |  |
   |  |  |  |     disk mounted at Build & Run time —     | |  |  |
   |  |  |  |     boot disk stays clean across samples)  | |  |  |
@@ -130,10 +130,12 @@ Welcome placeholder, ready for Build & Run."
    waits, input polling. `globalThis.workerApi` must match upstream
    `EmulatorWorkerApi` exactly — that interface is the WASM ABI.
 7. **Boot.** System 7.5.5 paints, blesses its System Folder, runs
-   Startup Items (empty by default — the boot disk no longer
-   auto-launches anything). The sample the visitor picked is
-   mounted on a fresh secondary disk. The visitor opens that disk and
-   double-clicks the app to launch it.
+   Startup Items. The only item is our launcher
+   (`src/app/build-launcher/`). The sample the visitor picked is
+   mounted on a fresh secondary disk, which `hfs-patcher.ts` marks in
+   the volume's Finder info. The launcher finds the mark, erases it and
+   opens the app. Because the mark is erased first, an app that crashes
+   the Mac isn't opened again when the Mac restarts.
 
 Total wall time on the deployed site: ~5-10s on a warm cache.
 

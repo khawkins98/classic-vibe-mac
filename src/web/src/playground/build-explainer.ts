@@ -90,10 +90,10 @@ function renderExplainerHtml(ctx: BuildExplainContext): string {
           &mdash; called &ldquo;${escapeHtml(ctx.volumeName)}&rdquo;.
         </li>
         <li>
-          <strong>Now it&rsquo;s your turn.</strong>
-          When the Mac&rsquo;s desktop appears, open the
-          &ldquo;${escapeHtml(ctx.volumeName)}&rdquo; disk, then double-click
-          &ldquo;${escapeHtml(ctx.appName)}&rdquo; to launch your app.
+          <strong>Your app opens by itself</strong>
+          when the Mac&rsquo;s desktop appears. To open it again, open the
+          &ldquo;${escapeHtml(ctx.volumeName)}&rdquo; disk and double-click
+          &ldquo;${escapeHtml(ctx.appName)}&rdquo;.
         </li>
       </ol>
       <div class="cvm-explainer__buttons">
