@@ -76,6 +76,9 @@ exist. The correct sequence is:
 writes to `:Unix:` should use the same sequence.
 
 ### 2026-05-09 — Color rendering investigation: `screen win/W/H` is correct and 32bpp
+*(Wrong, corrected 2026-12-24: the wasm build writes R, G, B, so this swap reversed
+red and blue. The Wasm Color sample shows it: its "red" swatch was blue.)*
+
 **Context:** Issue #48 asked us to verify that the BGRA→RGBA blit in `emulator-loader.ts`
 was rendering correct hues. The user noted "colors might be a bit off."
 **Finding:** The `copyAndSwapBgraToRgba()` function is correct — BasiliskII's WASM video

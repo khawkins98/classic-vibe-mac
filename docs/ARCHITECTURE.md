@@ -106,7 +106,7 @@ Welcome placeholder, ready for Build & Run."
 4. **Worker init.** Allocates three `SharedArrayBuffer`s (plus a
    4-byte pause flag, which the main thread normally supplies):
    - **video framebuffer** — sized to `screenWidth * screenHeight * 4`
-     (BGRA out of WASM, RGBA into canvas; the loop does the swizzle).
+     (the loop only sets alpha; both sides are in R, G, B order).
    - **videoMode** — 40 bytes (10 × Int32) of metadata so a mid-boot resolution
      change can be relayed without re-allocating.
    - **input ring** — `Int32Array` whose offsets match Infinite Mac's
