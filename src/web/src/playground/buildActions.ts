@@ -6,7 +6,8 @@
 import type { EditorView } from "@codemirror/view";
 import { SAMPLE_PROJECTS, findProject, type SampleProject } from "./types";
 import { bundledAssetProjectId } from "./persistenceCore";
-import { loadBuildPipeline, runBuild } from "./projectBuild";
+import { headlineDiagnostic, loadBuildPipeline, runBuild } from "./projectBuild";
+import { macVolumeName } from "./macRoman.mjs";
 import { formatBytes, setStatus } from "./playgroundShell";
 import { dispatchBuildPhase } from "./buildProgressWindow";
 import { showTryThisNext } from "./tryThisNextCard";
@@ -101,7 +102,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
         (await loadBuildPipeline()).triggerDownload(result.bytes!, stampedName);
         dispatchBuildPhase({ phase: "done" });
       } else {
-        const first = result.diagnostics[0];
+        const first = headlineDiagnostic(result.diagnostics);
         const msg = first
           ? `${first.severity}: ${first.message} (${first.file}:${first.line})`
           : "Build failed (no diagnostics)";
@@ -160,7 +161,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       dispatchBuildPhase({ phase: "compiling" });
       const result = await runBuild(baseUrl, proj, view, current.filename);
       if (!result.ok) {
-        const first = result.diagnostics[0];
+        const first = headlineDiagnostic(result.diagnostics);
         const msg = first
           ? `${first.severity}: ${first.message} (${first.file}:${first.line})`
           : "Build failed (no diagnostics)";
@@ -185,7 +186,7 @@ export function mountBuildActions(deps: BuildActionsDeps): void {
       // volume names at 27 bytes; truncate defensively if a future
       // project's label exceeds it.
       const fname = proj.outputName.replace(/\.bin$/i, "");
-      const volName = proj.label.slice(0, 27);
+      const volName = macVolumeName(proj.label, fname);
       const tmplResp = await fetch(`${baseUrl}playground/empty-secondary.dsk`);
       if (!tmplResp.ok) {
         throw new Error(

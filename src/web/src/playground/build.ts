@@ -133,6 +133,18 @@ export function spliceResourceFork(opts: SpliceOptions): Uint8Array {
 }
 
 /**
+ * Return a copy of `bin` whose creator code is `creator`. Anything that
+ * isn't four printable ASCII characters leaves the file as it is.
+ */
+export function setCreator(bin: Uint8Array, creator: string): Uint8Array {
+  if (!/^[\x20-\x7e]{4}$/.test(creator)) return bin;
+  const out = new Uint8Array(bin);
+  for (let i = 0; i < 4; i++) out[69 + i] = creator.charCodeAt(i);
+  new DataView(out.buffer).setUint16(124, crc16Ccitt(out, 124), false);
+  return out;
+}
+
+/**
  * Trigger a browser download for `bytes`. Inert in non-browser test
  * environments (where `document` is undefined).
  */

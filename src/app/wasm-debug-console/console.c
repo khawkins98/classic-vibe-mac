@@ -77,7 +77,7 @@ static void DrawWindowContents(void)
     MoveTo(20, 60);
     DrawString("\pClick window to log a message.");
     MoveTo(20, 75);
-    DrawString("\pCheck the IDE's Output → Console tab.");
+    DrawString("\pCheck the IDE's Output > Console tab.");
 
     /* Click counter line. */
     line[0] = 0;

@@ -4,7 +4,9 @@
  * Lifecycle:
  *   - Module loads lazily on the first compile. The 73KB JS + 316KB WASM
  *     don't get fetched until the user clicks Build, so the page-shell
- *     stays cheap. Subsequent compiles reuse the same Module.
+ *     stays cheap. Each compile gets a fresh Module: callMain shuts down
+ *     the runtime's output streams, so a reused one compiles but never
+ *     prints another error.
  *   - Each compile call: write source to MEMFS at /in.r, callMain, read
  *     output from /out.bin, parse stderr for diagnostics, return both.
  *
@@ -21,10 +23,11 @@
  */
 
 import type { Diagnostic } from "./preprocessor";
+import { encodeMacRoman } from "./macRoman.mjs";
 
 interface RezModule {
   FS: {
-    writeFile(path: string, data: string): void;
+    writeFile(path: string, data: string | Uint8Array): void;
     readFile(path: string): Uint8Array;
     unlink(path: string): void;
   };
@@ -47,52 +50,46 @@ declare global {
   }
 }
 
-let modulePromise: Promise<RezModule> | null = null;
-let stderrBuffer = "";
+type RezFactory = NonNullable<Window["createRezModule"]>;
 
-/** Lazily download and instantiate the WASM module. Subsequent calls
- *  resolve to the same module — Emscripten module instances are
- *  inherently single-tenant for `callMain`/FS state, but our
- *  one-shot compile pattern (write input, callMain, read output) is
- *  serial so contention is a non-issue today. If we ever need
- *  concurrent compiles, switch to a `WorkerPool` of fresh Modules. */
-function loadModule(baseUrl: string): Promise<RezModule> {
-  if (modulePromise) return modulePromise;
-  modulePromise = new Promise((resolve, reject) => {
+let factoryPromise: Promise<RezFactory> | null = null;
+
+/** Load the Emscripten glue once. A failed load is forgotten so the next
+ *  build tries again. */
+function loadFactory(baseUrl: string): Promise<RezFactory> {
+  factoryPromise ??= new Promise<RezFactory>((resolve, reject) => {
     const script = document.createElement("script");
     script.src = `${baseUrl}wasm-rez/wasm-rez.js`;
     script.onload = () => {
       const factory = window.createRezModule;
-      if (!factory) {
-        reject(new Error("wasm-rez.js loaded but createRezModule missing"));
-        return;
-      }
-      factory({
-        noInitialRun: true,
-        print: (s) => {
-          stderrBuffer += s + "\n";
-        },
-        printErr: (s) => {
-          stderrBuffer += s + "\n";
-        },
-        // Emscripten's glue (wasm-rez.js) hardcodes the WASM filename it
-        // emitted from CMake — `mini-rez.wasm`, the legacy spike name.
-        // We renamed the production blob to `wasm-rez.wasm` for naming
-        // consistency, so we remap here. Anything else (e.g. data files
-        // we may add later) goes through verbatim under wasm-rez/.
-        locateFile: (path: string) => {
-          if (path === "mini-rez.wasm") {
-            return `${baseUrl}wasm-rez/wasm-rez.wasm`;
-          }
-          return `${baseUrl}wasm-rez/${path}`;
-        },
-      }).then(resolve, reject);
+      if (factory) resolve(factory);
+      else reject(new Error("wasm-rez.js loaded but createRezModule missing"));
     };
-    script.onerror = () =>
-      reject(new Error(`Failed to load ${script.src}`));
+    script.onerror = () => reject(new Error(`Failed to load ${script.src}`));
     document.body.appendChild(script);
+  }).catch((err) => {
+    factoryPromise = null;
+    throw err;
   });
-  return modulePromise;
+  return factoryPromise;
+}
+
+async function createModule(
+  baseUrl: string,
+  onOutput: (line: string) => void,
+): Promise<RezModule> {
+  const factory = await loadFactory(baseUrl);
+  return factory({
+    noInitialRun: true,
+    print: onOutput,
+    printErr: onOutput,
+    // Emscripten's glue (wasm-rez.js) hardcodes the WASM filename it
+    // emitted from CMake — `mini-rez.wasm`, the legacy spike name.
+    // We renamed the production blob to `wasm-rez.wasm` for naming
+    // consistency, so we remap here.
+    locateFile: (path: string) =>
+      `${baseUrl}wasm-rez/${path === "mini-rez.wasm" ? "wasm-rez.wasm" : path}`,
+  });
 }
 
 export interface CompileResult {
@@ -124,18 +121,11 @@ export async function compile(
   source: string,
   topName: string,
 ): Promise<CompileResult> {
-  const Module = await loadModule(baseUrl);
-  stderrBuffer = "";
-
-  // Clean the FS slate. unlink throws on missing files; wrap to ignore.
-  for (const p of ["/in.r", "/out.bin"]) {
-    try {
-      Module.FS.unlink(p);
-    } catch {
-      /* file didn't exist */
-    }
-  }
-  Module.FS.writeFile("/in.r", source);
+  let stderrBuffer = "";
+  const Module = await createModule(baseUrl, (line) => {
+    stderrBuffer += line + "\n";
+  });
+  Module.FS.writeFile("/in.r", encodeMacRoman(source));
 
   const t0 = performance.now();
   let rc: number;

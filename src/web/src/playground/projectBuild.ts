@@ -108,10 +108,25 @@ export async function runBuild(
   // original Phase 2 design; retired in #117 when the splice-path
   // projects (reader / macweather / hello-mac) were removed from the
   // picker. Removed for real in a follow-up to #125.
-  if (proj.rezFile === null) {
-    return runBuildInBrowserC(baseUrl, proj, view, activeFile);
-  }
-  return runBuildMixedCAndR(baseUrl, proj, view, activeFile);
+  //
+  // A `.r` file the user added to a C-only sample counts too.
+  const rezFile = proj.rezFile ?? proj.files.find((f) => /\.r$/i.test(f)) ?? null;
+  const result =
+    rezFile === null
+      ? await runBuildInBrowserC(baseUrl, proj, view, activeFile)
+      : await runBuildMixedCAndR(baseUrl, { ...proj, rezFile }, view, activeFile);
+  if (!result.bytes) return result;
+  // Set here, not in the C path, whose cached binaries projects can share.
+  const { setCreator } = await loadBuildPipeline();
+  return { ...result, bytes: setCreator(result.bytes, proj.appCreator) };
+}
+
+/** The diagnostic to show in a one-line status: the first error, since
+ *  warnings that didn't stop the build can come before it. */
+export function headlineDiagnostic(
+  diagnostics: BuildOutcome["diagnostics"],
+): BuildOutcome["diagnostics"][number] | undefined {
+  return diagnostics.find((d) => d.severity === "error") ?? diagnostics[0];
 }
 
 /**
@@ -153,27 +168,30 @@ async function runBuildMixedCAndR(
     return cResult; // unreachable: caller guards rezFile !== null
   }
   const topSource = await readOrSeedFile(baseUrl, proj.id, proj.rezFile);
-  const { createVfs, preprocess, compile, spliceResourceFork } =
+  const { createVfs, preprocess, mapDiagnosticsToSource, compile, spliceResourceFork } =
     await loadBuildPipeline();
   const vfs = createVfs(baseUrl, proj.id);
   await vfs.prefetch(proj.id, proj.files);
   const pp = preprocess(topSource, proj.rezFile, vfs, {
     Rez: "1", DeRez: "0", true: "1", false: "0", TRUE: "1", FALSE: "0",
   });
-  setEditorDiagnostics(view, pp.diagnostics, activeFile);
+  // Keep the C warnings: each call replaces every marker in the editor.
+  const soFar = [...cResult.diagnostics, ...pp.diagnostics];
+  setEditorDiagnostics(view, soFar, activeFile);
   for (const d of pp.diagnostics) postBuildLogDiagnostic(d);
   if (pp.diagnostics.some((d) => d.severity === "error")) {
     return {
       ok: false,
       totalMs: performance.now() - t0,
-      diagnostics: pp.diagnostics,
+      diagnostics: soFar,
     };
   }
   const rez = await compile(baseUrl, pp.output, proj.rezFile);
-  const allDiags = [...pp.diagnostics, ...rez.diagnostics];
+  const rezDiags = mapDiagnosticsToSource(rez.diagnostics, pp.lineMap);
+  const allDiags = [...soFar, ...rezDiags];
   setEditorDiagnostics(view, allDiags, activeFile);
   // Only post rez's own diagnostics (we already posted pp's above).
-  for (const d of rez.diagnostics) postBuildLogDiagnostic(d);
+  for (const d of rezDiags) postBuildLogDiagnostic(d);
   if (!rez.ok || !rez.resourceFork) {
     return { ok: false, totalMs: performance.now() - t0, diagnostics: allDiags };
   }
@@ -329,6 +347,7 @@ async function runBuildInBrowserC(
     );
     recordBuild({ cacheHit: true, ms: cached.savedMs });
     setEditorDiagnostics(view, cached.diagnostics, activeFile);
+    for (const d of cached.diagnostics) postBuildLogDiagnostic(d);
     return {
       ok: true,
       bytes: cached.bytes,

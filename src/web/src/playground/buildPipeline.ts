@@ -9,11 +9,12 @@
  * initial page-load critical path. None of these modules have
  * import-time side effects, so deferring them is behaviour-neutral.
  */
-export { preprocess } from "./preprocessor";
+export { preprocess, mapDiagnosticsToSource } from "./preprocessor";
 export { createVfs } from "./vfs";
 export { compile } from "./rez";
 export {
   spliceResourceFork,
+  setCreator,
   triggerDownload,
   makeRetro68DefaultSizeFork,
 } from "./build";

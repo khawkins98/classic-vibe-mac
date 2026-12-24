@@ -15,7 +15,7 @@
  * Run as: node tests/unit/hfs-patcher.test.mjs
  */
 
-import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { copyFileSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +40,8 @@ function transpile() {
       `--outDir ${out}`,
     { cwd: REPO, stdio: ["ignore", "ignore", "inherit"] },
   );
+  // Plain .mjs siblings aren't emitted by tsc.
+  copyFileSync(join(REPO, "src/web/src/playground/macRoman.mjs"), join(out, "macRoman.mjs"));
   return out;
 }
 
