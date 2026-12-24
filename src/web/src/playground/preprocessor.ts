@@ -109,7 +109,28 @@ export interface Vfs {
  *  even if `output` is non-empty. */
 export interface PreprocessResult {
   output: string;
+  /** Where each line of `output` came from: entry 0 is output line 1. */
+  lineMap: SourceLine[];
   diagnostics: Diagnostic[];
+}
+
+export interface SourceLine {
+  file: string;
+  /** 1-indexed. */
+  line: number;
+}
+
+/** Point Rez's diagnostics, which name the flattened input and its line
+ *  numbers, back at the file and line the user wrote. */
+export function mapDiagnosticsToSource(
+  diagnostics: Diagnostic[],
+  lineMap: SourceLine[],
+): Diagnostic[] {
+  return diagnostics.map((d) => {
+    if (!/^\/?in\.r$/.test(d.file) || lineMap.length === 0) return d;
+    const at = lineMap[Math.min(Math.max(d.line, 1), lineMap.length) - 1]!;
+    return { ...d, file: at.file, line: at.line };
+  });
 }
 
 interface MacroDefinition {
@@ -139,6 +160,7 @@ export function preprocess(
   predefined: Record<string, string> = {},
 ): PreprocessResult {
   const out: string[] = [];
+  const lineMap: SourceLine[] = [];
   const diagnostics: Diagnostic[] = [];
   const macros = new Map<string, MacroDefinition>();
   for (const [k, v] of Object.entries(predefined)) {
@@ -155,7 +177,17 @@ export function preprocess(
 
   processOne(topSource, topName, [], cycleGuard);
 
-  return { output: out.join(""), diagnostics };
+  // Canonical names carry a VFS bucket prefix ("p:", "r:") that means
+  // nothing to the editor or the user.
+  const shown = <T extends { file: string }>(x: T): T => ({
+    ...x,
+    file: x.file.replace(/^[pr]:/, ""),
+  });
+  return {
+    output: out.join(""),
+    lineMap: lineMap.map(shown),
+    diagnostics: diagnostics.map(shown),
+  };
 
   // ── Inner helpers, all closing over `out`, `diagnostics`, `macros`. ──
 
@@ -184,6 +216,7 @@ export function preprocess(
 
     for (let lineNo = 0; lineNo < lines.length; lineNo++) {
       let line = lines[lineNo]!;
+      const startLine = lineNo + 1;
       // Continuation lines: a trailing `\` glues this line onto the next.
       // Apple .r files use this for long macro bodies and array literals.
       while (line.endsWith("\\") && lineNo + 1 < lines.length) {
@@ -195,26 +228,22 @@ export function preprocess(
         handleDirective(
           trimmed.slice(1).trimStart(),
           file,
-          lineNo + 1,
+          startLine,
           condStack,
           includeStack,
           cycleGuard,
         );
       } else if (isActive()) {
-        // Ordinary content line: macro-expand and emit, preserving the
-        // original newline. We deliberately keep the newline counts in
-        // the output equal to the input so downstream Rez error line
-        // numbers match the user's view (the include-stack mapping is
-        // what we use to translate back to "which file"; lines within
-        // a file map 1:1).
-        out.push(expandMacros(line, file, lineNo + 1));
+        // Directives and continuations emit nothing and includes are
+        // inlined, so output lines don't match input lines. `lineMap`
+        // records where each one came from.
+        out.push(expandMacros(line, file, startLine));
         out.push("\n");
+        lineMap.push({ file, line: startLine });
       } else {
-        // Inactive branch — emit a bare newline to keep line numbers
-        // aligned. This is the standard cpp behaviour and it's what
-        // makes "error on line 42" point to the same line the user
-        // sees in their editor.
+        // Inactive branch.
         out.push("\n");
+        lineMap.push({ file, line: startLine });
       }
     }
 
@@ -351,6 +380,11 @@ export function preprocess(
         return;
       }
       case "if": {
+        if (!isActive()) {
+          // Nested in a skipped block: the expression may not even parse.
+          condStack.push({ active: false, anyTaken: true });
+          return;
+        }
         const cond = !!evaluateExpr(rest, file, line);
         condStack.push({ active: cond, anyTaken: cond });
         return;
@@ -367,7 +401,7 @@ export function preprocess(
           });
           return;
         }
-        if (top.anyTaken) {
+        if (top.anyTaken || !condStack.slice(0, -1).every((f) => f.active)) {
           top.active = false;
         } else {
           const cond = !!evaluateExpr(rest, file, line);
@@ -465,9 +499,10 @@ export function preprocess(
     // Chars: '…' with backslash escapes (used by Rez for ResType
     //        4-char codes like 'STR ', 'MENU').
     // Identifiers: [A-Za-z_][A-Za-z0-9_]* (longest match).
+    // Numbers: matched whole, so 0x10 isn't "0" plus an identifier "x10".
     // Other: a single char.
     const re =
-      /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_][A-Za-z0-9_]*|[\s\S]/g;
+      /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_][A-Za-z0-9_]*|[0-9][A-Za-z0-9_]*|[\s\S]/g;
     let result = "";
     let m: RegExpExecArray | null;
     let i = 0;
@@ -632,6 +667,7 @@ export function preprocess(
 /** Strip C/C++ comments from `source`. Preserves string and char literals
  *  so a `"//"` inside a string isn't mistaken for a line comment. */
 export function stripComments(source: string): string {
+  source = source.replace(/\r\n?/g, "\n");
   let out = "";
   let i = 0;
   const n = source.length;
@@ -718,7 +754,7 @@ function parseDefine(rest: string): MacroDefinition | undefined {
 
 function tokenize(s: string): string[] {
   const re =
-    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_][A-Za-z0-9_]*|\s+|[\s\S]/g;
+    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_][A-Za-z0-9_]*|[0-9][A-Za-z0-9_]*|\s+|[\s\S]/g;
   const tokens: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(s)) !== null) tokens.push(m[0]);
@@ -739,8 +775,9 @@ function substituteParams(
   args: string[],
 ): string {
   if (!params || params.length === 0) return body;
-  // Substitute as identifier-only matches inside the body.
-  return body.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (id) => {
+  // Substitute as identifier-only matches inside the body. String and char
+  // literals are matched whole so their contents are left alone.
+  return body.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_][A-Za-z0-9_]*/g, (id) => {
     const idx = params.indexOf(id);
     return idx >= 0 ? args[idx] ?? "" : id;
   });
@@ -778,7 +815,7 @@ function parseAndEvalExpr(src: string): number {
     if (t === "~") return ~parsePrimary();
     if (t === "+") return +parsePrimary();
     if (t === "-") return -parsePrimary();
-    if (/^0x[0-9a-fA-F]+$/.test(t)) return parseInt(t, 16);
+    if (/^0x[0-9a-fA-F]+$/i.test(t)) return parseInt(t, 16);
     if (/^0[0-7]+$/.test(t)) return parseInt(t, 8);
     if (/^[0-9]+$/.test(t)) return parseInt(t, 10);
     throw new Error(`unexpected token '${t}'`);
@@ -887,6 +924,7 @@ function exprTokenize(src: string): string[] {
       let j = i + 2;
       while (j < n && /[0-9a-fA-F]/.test(src[j]!)) j++;
       tokens.push(src.slice(i, j));
+      while (j < n && /[uUlL]/.test(src[j]!)) j++;
       i = j;
       continue;
     }
@@ -894,6 +932,7 @@ function exprTokenize(src: string): string[] {
       let j = i;
       while (j < n && /[0-9]/.test(src[j]!)) j++;
       tokens.push(src.slice(i, j));
+      while (j < n && /[uUlL]/.test(src[j]!)) j++;
       i = j;
       continue;
     }

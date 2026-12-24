@@ -448,8 +448,7 @@ the rest of the docs:
   Useful context if you want to understand how design decisions
   get made here.
 - [`LEARNINGS.md`](../LEARNINGS.md) — Running gotcha log.
-  `modelid 30`, BNDL/FREF/ICN# raw bytes, COEP `credentialless` in
-  dev, extfs surfacing as `Unix:`, the input-ring lock layout.
+  `modelid 30`, BNDL/FREF/ICN# raw bytes, COEP headers, extfs surfacing as `Unix:`, the input-ring lock layout.
   Skim this before you debug anything weird.
 - [`src/app/README.md`](../src/app/README.md) — Per-sample
   explanation. The wasm-shelf matrix, how to add a wasm-shelf sample,

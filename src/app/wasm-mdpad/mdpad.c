@@ -659,6 +659,7 @@ static void DoFileMenu(short item) {
                 TESetText("", 0, gTE);
                 TESetSelect(0, 0, gTE);
                 gHasFile = FALSE;            /* untether from previous file */
+                InvalRect(&gSourceRect);     /* TESetText doesn't redraw */
                 InvalRect(&gPreviewRect);
             }
             break;

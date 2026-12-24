@@ -22,7 +22,8 @@
  * no ld, no MacBinary packaging. Output is the raw m68k assembly cc1
  * emits via `-o <file>.s`.
  */
-import type { Diagnostic } from "./preprocessor";
+import { stripComments, type Diagnostic } from "./preprocessor";
+import { encodeMacRoman, unmappableChars } from "./macRoman.mjs";
 import { timeFetch } from "./fetchStats";
 import { fetchWasmBinary } from "./wasmFetch";
 // Shared cc1/as/ld/Elf2Mac argv builders — also imported by the
@@ -293,11 +294,11 @@ export async function compileToAsm(
       if (sibSafe === safeName) continue;
       const sibPath = `/tmp/${sibSafe}`;
       mkdirP(Module, sibPath, tmpDirs);
-      Module.FS.writeFile(sibPath, sib.content);
+      Module.FS.writeFile(sibPath, encodeMacRoman(sib.content));
     }
   }
   mkdirP(Module, inPath, tmpDirs);
-  Module.FS.writeFile(inPath, source);
+  Module.FS.writeFile(inPath, encodeMacRoman(source));
 
   const t0 = performance.now();
   let rc: number;
@@ -385,8 +386,9 @@ function parseCc1Stderr(stderr: string, defaultFile: string): Diagnostic[] {
     const line = raw;
     if (!line.trim()) continue;
 
+    // Sources are mounted under /tmp; the editor knows them without it.
     let m = line.match(
-      /^([^:]+):(\d+):(\d+):\s*(error|warning|fatal error):\s*(.*)$/,
+      /^(?:\/tmp\/)?([^:]+):(\d+):(\d+):\s*(error|warning|fatal error):\s*(.*)$/,
     );
     if (m) {
       const sev = m[4]!.startsWith("warning") ? "warning" : "error";
@@ -399,7 +401,7 @@ function parseCc1Stderr(stderr: string, defaultFile: string): Diagnostic[] {
       });
       continue;
     }
-    m = line.match(/^([^:]+):(\d+):\s*(error|warning|fatal error):\s*(.*)$/);
+    m = line.match(/^(?:\/tmp\/)?([^:]+):(\d+):\s*(error|warning|fatal error):\s*(.*)$/);
     if (m) {
       const sev = m[3]!.startsWith("warning") ? "warning" : "error";
       out.push({
@@ -684,7 +686,7 @@ export async function compileToBin(
   // through the existing parser so warnings show up in the Output
   // panel as clickable rows. Non-cc1 stages (as/ld/elf2mac) don't
   // emit GCC-format diagnostics — leave them as raw lines.
-  const allDiags: Diagnostic[] = [];
+  const allDiags: Diagnostic[] = unmappableTextWarnings(options.sources);
   for (const blob of pipeline.stderrPerStage) {
     const firstNl = blob.indexOf("\n");
     if (firstNl < 0) continue;
@@ -696,6 +698,11 @@ export async function compileToBin(
       allDiags.push(...parseCc1Stderr(body, cc1Match[1]!));
     }
   }
+  // Files are mounted under sanitised names ("my file.c" → "my_file.c").
+  const originalName = new Map(
+    options.sources.map((s) => [safeRelativePath(s.filename), s.filename]),
+  );
+  for (const d of allDiags) d.file = originalName.get(d.file) ?? d.file;
   const rawStderr = pipeline.stderrPerStage.join("\n\n");
 
   if (!pipeline.ok) {
@@ -711,15 +718,15 @@ export async function compileToBin(
     const failDiag: Diagnostic[] =
       trapLine
         ? [{ file: failedFile, line: 1, column: 1, severity: "error", message: trapLine }]
-        : allDiags.length === 0
-          ? [{
-              file: failedFile,
-              line: 1,
-              column: 1,
-              severity: "error",
-              message: `${pipeline.failedStage} failed: ${stageBody.split("\n")[0] ?? "(no message)"}`,
-            }]
-          : [];
+        : allDiags.some((d) => d.severity === "error")
+          ? []
+          : toolFailureDiagnostics(
+              pipeline.failedStage ?? "build",
+              stageBody,
+              failedFile,
+              cSources.map((s) => s.filename),
+              allDiags,
+            );
     return {
       ok: false,
       asm: pipeline.asm,
@@ -740,6 +747,73 @@ export async function compileToBin(
     totalMs: performance.now() - t0,
     stages: pipeline.stages,
   };
+}
+
+/** Warn about characters that will reach the Mac as "?". Comments don't
+ *  matter, so they're ignored. */
+export function unmappableTextWarnings(sources: CompileToBinSource[]): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  for (const s of sources) {
+    if (!/\.(c|h|r)$/i.test(s.filename) || !/[^\x00-\x7f]/.test(s.content)) continue;
+    stripComments(s.content).split("\n").forEach((text, i) => {
+      const bad = unmappableChars(text);
+      if (bad.length === 0) return;
+      out.push({
+        file: s.filename,
+        line: i + 1,
+        column: 1,
+        severity: "warning",
+        message: `The Mac's character set doesn't include ${bad.join(" ")}, so it will appear as "?"`,
+      });
+    });
+  }
+  return out;
+}
+
+/** Turn as / ld / Elf2Mac output into errors that say what went wrong. The
+ *  first line is often only context ("in function `main':"), so look for the
+ *  lines that state a problem. An undefined function is placed where cc1
+ *  warned about its missing declaration, when it did. */
+export function toolFailureDiagnostics(
+  stage: string,
+  stderr: string,
+  defaultFile: string,
+  cFiles: string[],
+  warnings: Diagnostic[],
+): Diagnostic[] {
+  const lines = stderr.split(/\r?\n/).filter((l) => l.trim());
+  const found = new Map<string, Diagnostic>();
+  for (const l of lines) {
+    const m = l.match(
+      /(undefined reference to .*|multiple definition of [^;]*|cannot find .*|region .* overflowed.*|\bError: .*)(?:;.*)?$/,
+    );
+    if (!m) continue;
+    const message = m[1]!.replace(/^Error: /, "");
+    if (found.has(message)) continue;
+    const symbol = message.match(/^undefined reference to [`'‘]_?(\w+)/)?.[1];
+    const declared = symbol
+      ? warnings.find((w) =>
+          new RegExp(`implicit declaration of function \\W${symbol}\\W`).test(w.message),
+        )
+      : undefined;
+    const obj = l.match(/([\w./-]+)\.(?:c|o):/)?.[1]?.replace(/^\/tmp\//, "");
+    const file = cFiles.find((f) => obj && safeRelativePath(f)?.replace(/\.c$/i, "") === obj);
+    found.set(message, {
+      file: declared?.file ?? file ?? defaultFile,
+      line: declared?.line ?? 1,
+      column: declared?.column ?? 1,
+      severity: "error",
+      message,
+    });
+  }
+  if (found.size > 0) return [...found.values()];
+  return [{
+    file: defaultFile,
+    line: 1,
+    column: 1,
+    severity: "error",
+    message: `${stage} failed: ${lines[0] ?? "(no message)"}`,
+  }];
 }
 
 /** Map the shared pipeline's stage-name back to the legacy 1-4

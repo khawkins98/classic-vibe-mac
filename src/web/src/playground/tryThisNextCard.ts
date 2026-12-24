@@ -198,6 +198,8 @@ function renderCard(
 function scheduleAutoHide(): void {
   if (hideTimer !== null) clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
-    hideTryThisNext();
+    // The first-build explainer covers the card; wait until it's closed.
+    if (document.querySelector(".cvm-explainer-winbox")) scheduleAutoHide();
+    else hideTryThisNext();
   }, AUTO_HIDE_MS);
 }

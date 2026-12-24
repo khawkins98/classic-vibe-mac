@@ -102,14 +102,16 @@ export function createVfs(baseUrl: string, _projectId: string): CachedVfs {
         BUNDLED_RINCLUDES.map(async (name) => {
           const key = `r:${name}`;
           if (cache.has(key)) return;
-          try {
-            const res = await fetch(`${baseUrl}wasm-rez/RIncludes/${name}`);
-            if (!res.ok) return;
-            cache.set(key, await res.text());
-          } catch {
-            // Network failure → cache miss → preprocessor error. The
-            // playground UI surfaces it.
+          // Fail here rather than let a network problem surface as
+          // "cannot find #include file", which blames the user's code.
+          const res = await fetch(`${baseUrl}wasm-rez/RIncludes/${name}`).catch(() => null);
+          if (!res?.ok) {
+            throw new Error(
+              `Couldn't download the bundled header ${name}` +
+                `${res ? ` (HTTP ${res.status})` : ""}. Check your connection and build again.`,
+            );
           }
+          cache.set(key, await res.text());
         }),
       ),
     );

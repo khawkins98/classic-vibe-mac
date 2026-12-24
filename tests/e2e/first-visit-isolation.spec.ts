@@ -24,6 +24,7 @@ if (typeof window === "undefined") {
 }`;
 
 let server: Server | undefined;
+let pageRequests = 0;
 
 async function serve(script: string): Promise<string> {
   const s = createServer((req, res) => {
@@ -31,6 +32,7 @@ async function serve(script: string): Promise<string> {
       res.setHeader("Content-Type", "text/javascript");
       res.end(script);
     } else if (req.url === "/") {
+      pageRequests++;
       res.setHeader("Content-Type", "text/html");
       res.end('<!doctype html><script src="./coi-serviceworker.min.js"></script>');
     } else {
@@ -56,8 +58,7 @@ for (const [name, script] of [
   test(`a first visit becomes isolated after one reload when the worker installs ${name}`, async ({
     page,
   }) => {
-    let loads = 0;
-    page.on("load", () => loads++);
+    pageRequests = 0;
     await page.goto(await serve(script));
 
     await page.waitForFunction(() => window.crossOriginIsolated, undefined, {
@@ -66,6 +67,10 @@ for (const [name, script] of [
     // Long enough for a reload loop to show itself.
     await page.waitForTimeout(1500);
     expect(await page.evaluate(() => window.crossOriginIsolated)).toBe(true);
-    expect(loads).toBe(2);
+    expect(pageRequests).toBe(2);
+    // WebKit rejects `credentialless` on the emulator's worker script.
+    const coep = await page.evaluate(async () =>
+      (await fetch("/")).headers.get("Cross-Origin-Embedder-Policy"));
+    expect(coep).toBe("require-corp");
   });
 }

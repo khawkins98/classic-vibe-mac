@@ -49,7 +49,7 @@ function transpilePlayground() {
 const outDir = transpilePlayground();
 // tsc emits flat (no original path) when only one source file is passed
 // as a positional argument and rootDir is the file's containing dir.
-const { preprocess } = await import(join(outDir, "preprocessor.js"));
+const { preprocess, mapDiagnosticsToSource } = await import(join(outDir, "preprocessor.js"));
 
 // ── Test infrastructure ─────────────────────────────────────────────────
 
@@ -274,6 +274,63 @@ test("#param stringification in macro body emits warning diagnostic", () => {
     (d) => d.severity === "warning" && /stringification/.test(d.message),
   );
   assert.equal(warns.length, 1, `expected 1 stringification warning, got ${warns.length}`);
+});
+
+test("#if understands hex and suffixed numbers", () => {
+  const vfs = makeVfs(new Map());
+  const yes = (cond, defs = "") =>
+    /yes/.test(preprocess(`${defs}#if ${cond}\nyes\n#endif\n`, "in.r", vfs).output);
+  assert.ok(yes("VER > 0x0600", "#define VER 0x0700\n"));
+  assert.ok(yes("0x10 == 16"));
+  assert.ok(yes("0X1FUL == 31"));
+  assert.ok(!yes("1L > 5"));
+});
+
+test("#if and #elif inside a skipped block aren't evaluated", () => {
+  const vfs = makeVfs(new Map());
+  const r = preprocess(
+    "#if 0\n#if FOO(1)\na\n#endif\n#ifdef X\nb\n#elif FOO(1)\nc\n#else\nd\n#endif\n#endif\nend\n",
+    "in.r",
+    vfs,
+  );
+  assert.deepEqual(r.diagnostics, []);
+  assert.equal(r.output.trim(), "end");
+});
+
+test("macro parameters aren't replaced inside string literals", () => {
+  const r = preprocess('#define STR(x) "x marks" x\nSTR(5)\n', "in.r", makeVfs(new Map()));
+  assert.equal(r.output.trim(), '"x marks" 5');
+});
+
+test("a // comment ends at a CR-only line ending", () => {
+  const r = preprocess("// note\rkept\r", "in.r", makeVfs(new Map()));
+  assert.match(r.output, /kept/);
+});
+
+test("lineMap points output lines back at the file and line the user wrote", () => {
+  const vfs = {
+    read: (n) => (n === "b.r" ? "one\ntwo" : undefined),
+    canonicalName: (n) => `p:${n}`,
+  };
+  const r = preprocess('#define A 1\n#include "b.r"\nfirst \\\nglued\nlast', "top.r", vfs);
+  const lines = r.output.split("\n");
+  const at = (text) => {
+    const line = lines.findIndex((l) => l.includes(text)) + 1;
+    const [d] = mapDiagnosticsToSource(
+      [{ file: "/in.r", line, column: 1, message: "", severity: "error" }],
+      r.lineMap,
+    );
+    return `${d.file}:${d.line}`;
+  };
+  assert.equal(at("two"), "b.r:2");
+  assert.equal(at("first"), "top.r:3");
+  assert.equal(at("last"), "top.r:5");
+});
+
+test("errors in an included file name it without the VFS prefix", () => {
+  const vfs = { read: () => "#error no", canonicalName: (n) => `p:${n}` };
+  const r = preprocess('#include "b.r"', "top.r", vfs);
+  assert.equal(r.diagnostics[0].file, "b.r");
 });
 
 // ── Summary ─────────────────────────────────────────────────────────────

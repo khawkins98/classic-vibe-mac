@@ -92,9 +92,8 @@ Welcome placeholder, ready for Build & Run."
    navigation is cross-origin isolated — `crossOriginIsolated === true`,
    `SharedArrayBuffer` constructable. Vite dev sets COOP/COEP itself
    (`Cross-Origin-Opener-Policy: same-origin`,
-   `Cross-Origin-Embedder-Policy: credentialless` — see
-   [`LEARNINGS.md`](../LEARNINGS.md) on why `credentialless`, not
-   `require-corp`, in dev). GitHub Pages can't set headers, so the SW
+   `Cross-Origin-Embedder-Policy: require-corp`; WebKit doesn't support
+   `credentialless`). GitHub Pages can't set headers, so the SW
    shim fakes them client-side.
 2. **`emulator-loader.ts`** mounts a period progress bar inside
    `#emulator-canvas-mount`, gates on `crossOriginIsolated`, and
@@ -107,7 +106,7 @@ Welcome placeholder, ready for Build & Run."
 4. **Worker init.** Allocates three `SharedArrayBuffer`s (plus a
    4-byte pause flag, which the main thread normally supplies):
    - **video framebuffer** — sized to `screenWidth * screenHeight * 4`
-     (BGRA out of WASM, RGBA into canvas; the loop does the swizzle).
+     (the loop only sets alpha; both sides are in R, G, B order).
    - **videoMode** — 40 bytes (10 × Int32) of metadata so a mid-boot resolution
      change can be relayed without re-allocating.
    - **input ring** — `Int32Array` whose offsets match Infinite Mac's
@@ -417,7 +416,7 @@ for the chunked manifest is ported from
 | `SharedArrayBuffer` | video framebuffer + input ring shared with worker; optional Ethernet RX ring | Hard requirement for the emulator core. The Ethernet ring is only allocated when zone networking is active, but it still needs cross-origin isolation. |
 | `Atomics.wait` / `Atomics.notify` / `Atomics.store` | the four-state input lock between UI and worker; optional ethernet interrupt wake-up | Cyclical lock for input, plus the same wake/signal pattern for `signalEthernetInterrupt()`. The layout still has to match Infinite Mac's `InputBufferAddresses` byte-for-byte. |
 | `WebSocket` | optional AppleTalk zone relay on the main thread | Only active when `?zone=` is present and `VITE_ETHERNET_WS_BASE` was compiled in. |
-| COOP `same-origin` + COEP `require-corp` (or `credentialless` in dev) | gate for SAB | Vite sets dev headers; GH Pages uses the `coi-serviceworker` shim. |
+| COOP `same-origin` + COEP `require-corp` | gate for SAB | Vite sets dev headers; GH Pages uses the `coi-serviceworker` shim. |
 | Web Worker `type: 'module'` | spawn `emulator-worker.ts` with ES `import()` | All evergreen browsers. Safari got module workers in 15 (2021). |
 | `IndexedDB` | playground's editor persistence (Epic #21 Phase 1) | Detect availability — Firefox PB disables it; fall back to in-memory + banner. |
 | Synchronous XHR (in worker) | the chunked-disk `read()` BasiliskII calls from Wasm | Deprecated on the main thread; still allowed in workers. |

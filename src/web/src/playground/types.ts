@@ -44,7 +44,7 @@ export interface SampleProject {
   outputName: string;
   /** Doc-only: Mac OS HFS Type code. */
   appType: string;
-  /** Doc-only: Mac OS HFS Creator code. */
+  /** Mac OS HFS Creator code, written into the built app. */
   appCreator: string;
   /**
    * Complexity rating, 1-6 stars, shown as a `★`/`☆` prefix in the
@@ -201,9 +201,7 @@ export const SAMPLE_PROJECTS: readonly SampleProject[] = [
     rezFile: null,
     outputName: "WasmHello.bin",
     appType: "APPL",
-    // Type/Creator come from Elf2Mac's defaults today (APPL / ????).
-    // Tracked separately if we want a project-specific creator code;
-    // for now ???? is fine because the Finder Desktop DB only
+    // Same creator as Elf2Mac's default. ???? is fine here because the Finder Desktop DB only
     // disambiguates apps by creator at icon-binding time, and we
     // don't ship a custom icon for this demo.
     appCreator: "????",
@@ -243,6 +241,11 @@ export const SAMPLE_PROJECTS: readonly SampleProject[] = [
     appType: "APPL",
     appCreator: "CVWW",
     complexity: 1,
+    tryNext: [
+      { prompt: "Rename the window — change \"Wasm Hello\" in the WIND resource.", file: "hello.r", line: 42 },
+      { prompt: "Make the window bigger — the four numbers are top, left, bottom, right.", file: "hello.r", line: 37 },
+      { prompt: "Move the text — change MoveTo(120, 80) here and in the updateEvt case below.", file: "hello.c", line: 58 },
+    ],
   },
   {
     // wasm-snake — a playable Snake clone (cv-mac #100 Phase D demo).
@@ -657,7 +660,7 @@ export const SAMPLE_PROJECTS: readonly SampleProject[] = [
     rezFile: "glypha3.r",
     outputName: "GlyphaIII.bin",
     appType: "APPL",
-    appCreator: "CVGl",
+    appCreator: "zade",
     complexity: 6,
   },
 ];

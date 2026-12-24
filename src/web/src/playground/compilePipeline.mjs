@@ -47,6 +47,7 @@ import {
   ldArgs,
   elf2macArgs,
 } from "./compileArgs.mjs";
+import { encodeMacRoman } from "./macRoman.mjs";
 
 /**
  * Sanitize a relative source filename into a MEMFS-safe segment.
@@ -213,7 +214,10 @@ export async function runCompilePipeline({ sources, primaryName, optLevel = "O0"
       if (!sSafe) continue;
       const path = `/tmp/${sSafe}`;
       mkdirP(cc1.Module, path, tmpDirs);
-      cc1.Module.FS.writeFile(path, s.content);
+      cc1.Module.FS.writeFile(
+        path,
+        typeof s.content === "string" ? encodeMacRoman(s.content) : s.content,
+      );
     }
     const cc1In = `/tmp/${safe}`;
     const cc1Out = `/tmp/${baseNoExt}.s`;
@@ -253,7 +257,10 @@ export async function runCompilePipeline({ sources, primaryName, optLevel = "O0"
         failedFile: c.filename,
       };
     }
-    objects.push({ name: `${baseNoExt}.o`, bytes: as.Module.FS.readFile(asOut) });
+    // "b.c" and "b.C" would otherwise overwrite each other's object.
+    const taken = objects.some((o) => o.name === `${baseNoExt}.o`);
+    const objName = taken ? `${baseNoExt}.${objects.length}.o` : `${baseNoExt}.o`;
+    objects.push({ name: objName, bytes: as.Module.FS.readFile(asOut) });
   }
 
   // ── Stage 3: ld → ELF ────────────────────────────────────────────

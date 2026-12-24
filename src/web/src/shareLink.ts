@@ -31,6 +31,8 @@ const URL_PARAM_PROJECT = "p";
 const URL_PARAM_FILENAME = "f";
 const URL_PARAM_CONTENT = "c";
 const MAX_SHARE_URL_BYTES = 8000;
+/** Gzip can hide a huge file in a short link, so stop unpacking here. */
+const MAX_SHARED_FILE_BYTES = 1024 * 1024;
 
 export interface ShareTarget {
   projectId: string;
@@ -117,7 +119,26 @@ async function maybeGunzip(bytes: Uint8Array): Promise<Uint8Array> {
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
   const blob = new Blob([bytes as BlobPart]);
   const decompressed = blob.stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Uint8Array(await new Response(decompressed).arrayBuffer());
+  const reader = decompressed.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_SHARED_FILE_BYTES) {
+      await reader.cancel();
+      throw new Error("shared file is too large");
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
 }
 
 function base64UrlEncode(bytes: Uint8Array): string {

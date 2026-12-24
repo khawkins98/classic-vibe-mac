@@ -157,6 +157,7 @@ export function parseMacBinary(bin: Uint8Array): MacBinaryView {
 // resolves the sibling correctly. Vite/TypeScript both accept either
 // form in the browser build, so this is safe.
 import { buildIconResourceFork } from "./floppy-icon.js";
+import { encodeMacRoman } from "./macRoman.mjs";
 
 // ── Volume rename (drVN + catalog rec0 + rec1 thread record) ──────────
 
@@ -193,7 +194,7 @@ const MAX_VOLUME_NAME_BYTES = 27;
  * longer than 27 bytes throw.
  */
 export function renameVolume(disk: Uint8Array, newName: string): void {
-  const nameBytes = new TextEncoder().encode(newName);
+  const nameBytes = encodeMacRoman(newName);
   if (nameBytes.length > MAX_VOLUME_NAME_BYTES) {
     throw new Error(
       `HFS volume name too long: ${nameBytes.length} > ${MAX_VOLUME_NAME_BYTES} ('${newName}')`,
@@ -507,7 +508,7 @@ function encodeFileRecord(opts: {
   rsrcLgLen: number;
   rsrcPyLen: number;
 }): Uint8Array {
-  const nameBytes = new TextEncoder().encode(opts.name);
+  const nameBytes = encodeMacRoman(opts.name);
   if (nameBytes.length > 31) {
     // HFS limit; the empty-volume catalog has keyLen=37 = 1 (reserved) +
     // 4 (parentID) + 1 (name length) + 31 (max name) = 37. Larger names
@@ -952,13 +953,12 @@ export function patchEmptyVolumeWithBinary(opts: PatchOptions): Uint8Array {
     });
   }
 
-  // Case-insensitive HFS-key sort. HFS uses Mac Roman case-folding,
-  // which is identical to ASCII tolower() for the byte ranges our
-  // filenames occupy (A–Z → a–z). Non-ASCII (rare in our filenames)
-  // would need a proper Mac Roman fold table; punted until needed.
+  // HFS keys compare case-insensitively by folding to UPPER case, which
+  // puts "_" (0x5F) after the letters. Folding to lower case would put it
+  // before them, and the Mac then can't find the file by name.
   files.sort((a, b) => {
-    const an = a.filename.toLowerCase();
-    const bn = b.filename.toLowerCase();
+    const an = a.filename.toUpperCase();
+    const bn = b.filename.toUpperCase();
     return an < bn ? -1 : an > bn ? 1 : 0;
   });
 

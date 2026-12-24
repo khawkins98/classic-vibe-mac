@@ -304,9 +304,29 @@ function playgroundSeedPlugin(): Plugin {
   };
 }
 
+/** The page's CSP allows `https:` connections, which doesn't cover `wss:`.
+ *  When a build configures an Ethernet relay, allow that one origin. */
+function relayCspPlugin(): Plugin {
+  let relay = "";
+  return {
+    name: "cvm-relay-csp",
+    configResolved(config) {
+      relay = String(config.env.VITE_ETHERNET_WS_BASE ?? "");
+    },
+    transformIndexHtml(html) {
+      const origin = /^wss?:\/\/[\w.:-]+/.exec(relay)?.[0];
+      if (!origin) return html;
+      // Anchored to the attribute: a comment in index.html quotes the policy too.
+      const policy = /(content="[^"]*connect-src 'self' https:)/;
+      if (!policy.test(html)) throw new Error("index.html has no connect-src policy to extend");
+      return html.replace(policy, `$1 ${origin}`);
+    },
+  };
+}
+
 export default defineConfig({
   base,
-  plugins: [playgroundSeedPlugin()],
+  plugins: [playgroundSeedPlugin(), relayCspPlugin()],
   build: {
     outDir: "dist",
     emptyOutDir: true,
@@ -362,15 +382,9 @@ export default defineConfig({
     // re-derive it.
     headers: {
       "Cross-Origin-Opener-Policy": "same-origin",
-      // `credentialless` instead of `require-corp` so the worker can
-      // make cross-origin fetches (e.g. api.open-meteo.com for
-      // MacWeather) without the remote needing to opt in via a
-      // Cross-Origin-Resource-Policy header. Same SAB guarantees;
-      // browsers also strip cookies on the cross-origin fetch.
-      // Production keeps `require-corp` via coi-serviceworker which
-      // rewrites response headers, so cross-origin fetches there pass
-      // through the shim.
-      "Cross-Origin-Embedder-Policy": "credentialless",
+      // Same value as coi-serviceworker sends in production. WebKit
+      // doesn't support `credentialless`.
+      "Cross-Origin-Embedder-Policy": "require-corp",
     },
   },
 });

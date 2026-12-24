@@ -20,7 +20,7 @@
     "audit:wasm-rez": "node --stack-size=2000 scripts/audit-wasm-rez.mjs",
     "audit:wasm-e2e": "node scripts/audit-wasm-e2e.mjs",
     "test:unit:c": "make -C tests/unit run",
-    "test:unit:js": "node tests/unit/preprocessor.test.mjs && node tests/unit/hfs-patcher.test.mjs && node --test tests/unit/chunk-fetch.test.mjs && node --test tests/unit/console-tail.test.mjs tests/unit/input-batch.test.mjs && node --test tests/unit/resource-fork-merger.test.mjs && node --test tests/unit/wasm-rez-stack.test.mjs && node --test tests/unit/share-link.test.mjs tests/unit/settings.test.mjs tests/unit/fetch-stats.test.mjs tests/unit/error-explainer.test.mjs tests/unit/persistence-core.test.mjs tests/unit/project-meta.test.mjs",
+    "test:unit:js": "node tests/unit/preprocessor.test.mjs && node tests/unit/hfs-patcher.test.mjs && node --test tests/unit/chunk-fetch.test.mjs && node --test tests/unit/console-tail.test.mjs tests/unit/input-batch.test.mjs && node --test tests/unit/resource-fork-merger.test.mjs && node --test tests/unit/wasm-rez-stack.test.mjs && node --test tests/unit/share-link.test.mjs tests/unit/settings.test.mjs tests/unit/fetch-stats.test.mjs tests/unit/error-explainer.test.mjs tests/unit/persistence-core.test.mjs tests/unit/project-meta.test.mjs tests/unit/mac-roman.test.mjs tests/unit/copy-frame.test.mjs tests/unit/relay-csp.test.mjs",
     "test:e2e": "playwright test --config=playwright.config.ts"
   },
   "devDependencies": {

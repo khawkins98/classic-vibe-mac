@@ -23,6 +23,7 @@
  *   mihaip/infinite-mac@30112da0db src/emulator/worker/worker.ts
  */
 
+import { copyFrame } from "./copyFrame";
 import type { EmulatorConfig } from "./emulator-config";
 import {
   PauseFlagState,
@@ -727,15 +728,14 @@ async function boot(
     if (videoView && videoModeView && imageData && ctx && canvas) {
       const size = videoModeView[0];
       if (size > 0) {
-        // Pixels are 32bpp BGRA in the SAB; ImageData wants RGBA. Walk the
-        // dirty rect (or full frame) and swap channels.
+        // Copy just the dirty rect, or the full frame.
         const rect = lastBlitRect ?? {
           top: 0,
           left: 0,
           bottom: canvas.height,
           right: canvas.width,
         };
-        copyAndSwapBgraToRgba(
+        copyFrame(
           videoView,
           imageData.data,
           canvas.width,
@@ -767,30 +767,6 @@ async function boot(
 
 function absoluteUrl(path: string): string {
   return new URL(path, self.location.href).toString();
-}
-
-/**
- * BasiliskII writes BGRA into the SAB; canvas ImageData is RGBA. We could
- * walk the whole framebuffer every frame, but using the dirty rect saves
- * bandwidth when only a corner of the screen changed (which is most of
- * the time for a quiescent System 7 desktop).
- */
-function copyAndSwapBgraToRgba(
-  src: Uint8Array,
-  dst: Uint8ClampedArray,
-  width: number,
-  rect: EmulatorWorkerVideoBlitRect,
-) {
-  for (let y = rect.top; y < rect.bottom; y++) {
-    let i = (y * width + rect.left) * 4;
-    const end = (y * width + rect.right) * 4;
-    for (; i < end; i += 4) {
-      dst[i + 0] = src[i + 2];
-      dst[i + 1] = src[i + 1];
-      dst[i + 2] = src[i + 0];
-      dst[i + 3] = 0xff;
-    }
-  }
 }
 
 // ── Networking with progress (used for non-streaming fetches) ────────

@@ -91,11 +91,8 @@ resource 'DITL' (128) {
         /* Blurb */
         { 44, 16, 116, 320 },
         StaticText { disabled,
-            "Six icons loaded from icons.rsrc — a separate binary "
-            "resource file shipped alongside this app. The asset is "
-            "generated offline by build-icon-gallery-rsrc.mjs and "
-            "spliced onto the disk by the cv-mac build pipeline. "
-            "6-star tier of the cv-mac shelf."
+            "Six icons loaded from Icons, a separate resource "
+            "file on the same disk as this app."
         };
     }
 };

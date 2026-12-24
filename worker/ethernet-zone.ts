@@ -64,6 +64,9 @@ const MAX_MESSAGE_BYTES = 8 * 1024;
 /** Maximum simultaneous participants per zone (bounds broadcast fan-out). */
 const MAX_CLIENTS_PER_ZONE = 32;
 
+/** How long a socket may stay silent before its place can be given away. */
+const INIT_TIMEOUT_MS = 10_000;
+
 /**
  * Per-socket rate limit (token bucket). 10 Mbit Ethernet tops out around
  * ~800 full-size frames/s, so this is generous for AppleTalk but stops one
@@ -121,6 +124,8 @@ type ZoneClient = {
   id: string;
   /** Lowercase MAC address string, e.g. "01:23:45:67:89:ab". "" until init. */
   macAddress: string;
+  /** When the socket connected (ms). Only needed until it sends init. */
+  connectedAt?: number;
 };
 
 type ClientMessage = {
@@ -156,7 +161,18 @@ export class EthernetZone extends DurableObject<Env> {
       return new Response("Expected WebSocket upgrade", { status: 426 });
     }
 
-    if (this.ctx.getWebSockets().length >= MAX_CLIENTS_PER_ZONE) {
+    // A socket that never says who it is shouldn't hold a place for long, or
+    // a few dozen silent connections could lock everyone else out.
+    const sockets = this.ctx.getWebSockets();
+    const silent = sockets.filter((ws) => this.#neverJoined(ws));
+    for (const ws of silent) {
+      try {
+        ws.close(1008, "No init received");
+      } catch {
+        /* already closed */
+      }
+    }
+    if (sockets.length - silent.length >= MAX_CLIENTS_PER_ZONE) {
       return new Response("Zone is full", { status: 503 });
     }
 
@@ -170,6 +186,7 @@ export class EthernetZone extends DurableObject<Env> {
     server.serializeAttachment({
       id: crypto.randomUUID(),
       macAddress: "",
+      connectedAt: Date.now(),
     } satisfies ZoneClient);
 
     return new Response(null, { status: 101, webSocket: client });
@@ -242,6 +259,11 @@ export class EthernetZone extends DurableObject<Env> {
     } catch {
       /* already closed */
     }
+  }
+
+  #neverJoined(ws: WebSocket): boolean {
+    const entry = this.#client(ws);
+    return !entry?.macAddress && Date.now() - (entry?.connectedAt ?? 0) > INIT_TIMEOUT_MS;
   }
 
   #client(ws: WebSocket): ZoneClient | null {

@@ -151,7 +151,7 @@ const RULES: Rule[] = [
     id: "expected-semicolon",
     re: new RegExp(`expected ${Q};${UNQ}`),
     hint: () =>
-      "A statement is missing its closing ';'. The error is usually reported on the line AFTER the one that needs the semicolon — look at the end of the previous line.",
+      "A statement is missing its closing ';'. Add it where the error points. If that spot looks fine, check the end of the line before it.",
   },
   {
     id: "expected-brace-eof",

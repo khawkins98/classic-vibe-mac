@@ -538,10 +538,16 @@ body.cvm-paused .emulator-canvas {
    time the user clicks into the Mac pane. Mac OS 8 alert-card chrome:
    yellow paper, 1px ink border, with a dismiss × on the right. */
 .cvm-mac-reserved-keys-note {
+  /* Overlaid, because it appears on the first press inside the Mac. If it
+     took up space the screen would move under the pointer mid-click. */
+  position: absolute;
+  z-index: 2;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
   padding: 6px 8px;
   background: #fff8d6;
   border: 1px solid var(--ink);
@@ -580,6 +586,10 @@ body.cvm-paused .emulator-canvas {
 }
 .cvm-mac-reserved-keys-note__close:hover {
   background: var(--highlight);
+}
+
+.cvm-ide__mac-body {
+  position: relative;
 }
 
 /* When fullscreened, the #emulator element is the only thing visible.
