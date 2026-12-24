@@ -12,15 +12,15 @@ in under a minute using the playground:
    dropdown in the **Project** pane, or **File → Open Project…**
    (⌘O). **Wasm Hello** is the smallest. Click **Build & Run**.
 2. The first build takes a few seconds longer while the page
-   fetches the compiler toolchain and boots the Mac. Then System
-   7.5.5 comes up with your app's disk on the desktop. Double-click
-   the disk, then the app inside it.
+   fetches the compiler toolchain and boots the Mac. Once System
+   7.5.5 starts, your app opens automatically. To reopen it, double-click
+   its disk on the Mac desktop, then the app inside.
 3. In the editor, change the string in the app's `.c` source
    (in Wasm Hello it's `kHelloStr`, the Pascal string `DrawString`
    paints — a byte array whose first byte is the length, so update
    that when you change the characters).
-4. Click **Build & Run** again. About a second later the Mac
-   reboots with your new version on the disk, ready to open.
+4. Click **Build & Run** again. The Mac reboots and opens
+   your new version.
 5. That's it. Your edit lived only in your browser; nothing was
    sent to a server.
 

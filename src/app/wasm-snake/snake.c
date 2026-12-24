@@ -3,7 +3,7 @@
  * (cv-mac #100 Phase D demo).
  *
  * Rules:
- *   - Arrow keys steer the snake. (←↑→↓)
+ *   - Press an arrow key to start and steer. (←↑→↓)
  *   - Snake moves automatically every ~6 ticks (~100 ms on a Mac that
  *     ran at 60 Hz; we use TickCount() so wall-clock speed matches the
  *     emulator's clock).
@@ -84,6 +84,7 @@ typedef struct {
     SnakeCell apple;
     long score;
     Boolean alive;
+    Boolean waiting_for_input;
     long next_move_tick;    /* TickCount when the snake next advances */
     unsigned long rng;      /* xorshift state */
 } Game;
@@ -155,7 +156,7 @@ static void reset_game(void) {
     game.next_dir = DIR_RIGHT;
     game.score = 0;
     game.alive = true;
-    game.next_move_tick = TickCount() + MOVE_TICKS;
+    game.waiting_for_input = true;
     seed_rng((unsigned long)TickCount() * 2654435761UL);
     place_apple();
 }
@@ -327,6 +328,11 @@ static void draw_score(void) {
     }
     MoveTo(GAME_LEFT, SCORE_TOP);
     DrawString(buf);
+    if (game.waiting_for_input) {
+        MoveTo(GAME_LEFT + 100, SCORE_TOP);
+        pascalize("Press an arrow key to start.", buf, sizeof(buf));
+        DrawString(buf);
+    }
 }
 
 static void draw_game_over(void) {
@@ -374,6 +380,12 @@ static void handle_key(EventRecord *ev) {
         case 0x1d: game.next_dir = DIR_RIGHT; break;
         case 0x1e: game.next_dir = DIR_UP;    break;
         case 0x1f: game.next_dir = DIR_DOWN;  break;
+        default: return;
+    }
+    if (game.waiting_for_input) {
+        game.waiting_for_input = false;
+        game.next_move_tick = TickCount() + MOVE_TICKS;
+        draw_score();
     }
 }
 
@@ -417,7 +429,7 @@ int main(void) {
     for (;;) {
         WaitNextEvent(everyEvent, &ev, 1, NULL);
 
-        if (game.alive) {
+        if (game.alive && !game.waiting_for_input) {
             now = TickCount();
             if (now >= game.next_move_tick) {
                 advance_snake();
