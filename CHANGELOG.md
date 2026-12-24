@@ -16,6 +16,7 @@ new dated section.
 
 ### Added
 
+- Your app opens by itself after Build & Run ([#391](https://github.com/khawkins98/classic-vibe-mac/pull/391)).
 - Opening a share link, or a hand-over from wasm-retro-cc, asks before replacing edits you've saved to that file ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - Opening a `.zip` asks before replacing files you've edited ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
 - `.zip` exports of duplicated projects can be opened in another browser, which recreates the project ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
