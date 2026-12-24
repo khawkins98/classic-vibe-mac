@@ -45,6 +45,18 @@ new dated section.
 
 ### Fixed
 
+- The Mac's colours are right. Red and blue were swapped on the whole screen ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- The Mac starts on a first visit in WebKit, Safari's engine ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- In Firefox and Safari, the first click on the Mac no longer moves the screen mid-click ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- On tablets the Mac opens below the editor, not partly off-screen ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- Build errors are marked on the right line, keep their text after the first build, and scroll into view ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- A misspelled function is reported as an error where it's called ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- Accents, dashes and curly quotes show correctly on the Mac ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- The creator code you choose when duplicating a project is applied to the app ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- A `.r` file added to a C-only sample is compiled ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- Wasm Dialog no longer crashes, and File > New clears the page in the Notepad, Markdown and WordPad samples ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- A short share link can no longer freeze the tab ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
+- Builds with an Ethernet relay can connect to it ([#390](https://github.com/khawkins98/classic-vibe-mac/pull/390)).
 - The "What just happened?" window no longer says the Mac is back up while it's still starting ([#389](https://github.com/khawkins98/classic-vibe-mac/pull/389)).
 - The Mac starts on a first visit to the site. About half of first visits needed a manual reload ([#388](https://github.com/khawkins98/classic-vibe-mac/pull/388)).
 - Build & Run no longer stays locked until reload when the Mac can't start ([#386](https://github.com/khawkins98/classic-vibe-mac/pull/386)).
